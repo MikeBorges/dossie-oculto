@@ -250,7 +250,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       Quando o tempo chega a <strong className="text-white">00:00</strong> (ou ao abrir votação antes), o jogo <strong className="text-white">não acaba</strong> — abre uma rodada de votação.
                     </li>
                     <li>
-                      Cada jogador ativo vota em um suspeito ou clica em <strong className="text-[#7BD3E2]">Votar em Ninguém</strong>.
+                      Cada jogador ativo tem <strong className="text-white">2 minutos</strong> para votar em um suspeito ou clicar em <strong className="text-[#7BD3E2]">Votar em Ninguém</strong>. Quem não votar dentro dos 2 minutos vota em <strong className="text-[#7BD3E2]">Ninguém</strong> automaticamente.
                     </li>
                     <li>
                       Uma pessoa <strong className="text-white">só sai</strong> se for a <strong className="text-white">única mais votada</strong> (tendo mais votos que qualquer outro jogador e mais votos que Ninguém).

@@ -67,6 +67,7 @@ export interface RoomState {
   durationSeconds: number;
   startedAt: number | null;
   remainingSecondsAtPause: number | null;
+  votingStartedAt: number | null;
   locationId: string | null;
   spyId: string | null;
   firstPlayerId: string | null;

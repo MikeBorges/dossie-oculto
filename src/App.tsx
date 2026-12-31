@@ -5,9 +5,11 @@ import {
   createBotPlayer,
   createInitialRoomState,
   evaluateVotesMap,
+  fillMissingVotesWithNobody,
   generateRoomCode,
   getOrCreatePlayerId,
   getRemainingSeconds,
+  getVotingRemainingSeconds,
   normalizeRoomCode,
   pickAvatarColor,
   startNewRound,
@@ -240,7 +242,74 @@ export function App() {
     evaluateSpyGuess,
   ]);
 
-  // Host monitors countdown expiration -> transitions to Voting Round (never ends the game)
+  const finalizeVotingRound = useCallback(
+    (current: RoomState, autoFillUnvotedAsNobody: boolean) => {
+      const eliminated = current.eliminatedPlayerIds ?? [];
+      const currentPlayers = [...presencePlayersRef.current, ...(current.bots ?? [])];
+      const activePlayers = currentPlayers.filter((p) => !eliminated.includes(p.id));
+
+      let votesToEvaluate = current.votes;
+      let autoNobodyCount = 0;
+
+      if (autoFillUnvotedAsNobody) {
+        const filled = fillMissingVotesWithNobody(current.votes, activePlayers);
+        votesToEvaluate = filled.votes;
+        autoNobodyCount = filled.autoNobodyCount;
+      }
+
+      const baseOutcome = evaluateVotesMap(votesToEvaluate, activePlayers, current.spyId);
+      const outcome =
+        autoNobodyCount > 0
+          ? {
+              ...baseOutcome,
+              summary: `${baseOutcome.summary} (${autoNobodyCount} ${
+                autoNobodyCount === 1
+                  ? 'jogador não votou nos 2 min e foi para Ninguém'
+                  : 'jogadores não votaram nos 2 min e foram para Ninguém'
+              }.)`,
+            }
+          : baseOutcome;
+
+      // Game ONLY ends when Civis catch the Infiltrado (or when Infiltrado guesses the location)
+      if (outcome.type === 'eliminated_spy') {
+        broadcastState({
+          ...current,
+          phase: 'ended',
+          remainingSecondsAtPause: getRemainingSeconds(current),
+          votingStartedAt: null,
+          votes: votesToEvaluate,
+          lastVoteOutcome: outcome,
+          result: {
+            winner: 'civilians',
+            accusedPlayerId: outcome.eliminatedPlayerId,
+            reason: outcome.summary,
+            endedAt: Date.now(),
+          },
+          updatedAt: Date.now(),
+        });
+        return;
+      }
+
+      const nextEliminated =
+        outcome.type === 'eliminated_civilian' && outcome.eliminatedPlayerId
+          ? [...eliminated, outcome.eliminatedPlayerId]
+          : eliminated;
+
+      broadcastState({
+        ...current,
+        phase: 'voting',
+        remainingSecondsAtPause: getRemainingSeconds(current),
+        votingStartedAt: null,
+        votes: votesToEvaluate,
+        eliminatedPlayerIds: nextEliminated,
+        lastVoteOutcome: outcome,
+        updatedAt: Date.now(),
+      });
+    },
+    [broadcastState]
+  );
+
+  // Host monitors playing countdown -> opens 2-minute Voting Round (never ends the game)
   useEffect(() => {
     if (!roomState || roomState.phase !== 'playing' || roomState.hostId !== playerId) {
       return;
@@ -254,6 +323,7 @@ export function App() {
           ...current,
           phase: 'voting',
           remainingSecondsAtPause: 0,
+          votingStartedAt: Date.now(),
           lastVoteOutcome: null,
           updatedAt: Date.now(),
         };
@@ -263,6 +333,36 @@ export function App() {
 
     return () => window.clearInterval(interval);
   }, [roomState, playerId, broadcastState]);
+
+  // Host monitors 2-minute voting countdown -> anyone who didn't vote goes to Nobody automatically
+  useEffect(() => {
+    if (
+      !roomState ||
+      roomState.phase !== 'voting' ||
+      roomState.lastVoteOutcome !== null ||
+      !roomState.votingStartedAt ||
+      roomState.hostId !== playerId
+    ) {
+      return;
+    }
+
+    const interval = window.setInterval(() => {
+      const current = roomStateRef.current;
+      if (
+        !current ||
+        current.phase !== 'voting' ||
+        current.lastVoteOutcome !== null ||
+        !current.votingStartedAt
+      ) {
+        return;
+      }
+      if (getVotingRemainingSeconds(current) <= 0) {
+        finalizeVotingRound(current, true);
+      }
+    }, 500);
+
+    return () => window.clearInterval(interval);
+  }, [roomState, playerId, finalizeVotingRound]);
 
   const handleCreateRoom = (name: string) => {
     localStorage.setItem(PLAYER_NAME_KEY, name);
@@ -387,6 +487,7 @@ export function App() {
       ...roomState,
       phase: 'voting',
       remainingSecondsAtPause: getRemainingSeconds(roomState),
+      votingStartedAt: Date.now(),
       lastVoteOutcome: null,
       updatedAt: Date.now(),
     });
@@ -440,41 +541,7 @@ export function App() {
 
   const handleFinalizeVotes = () => {
     if (!roomState || roomState.hostId !== playerId) return;
-    const eliminated = roomState.eliminatedPlayerIds ?? [];
-    const activePlayers = allPlayers.filter((p) => !eliminated.includes(p.id));
-    const outcome = evaluateVotesMap(roomState.votes, activePlayers, roomState.spyId);
-
-    // Game ONLY ends when Civis catch the Infiltrado (or when Infiltrado guesses the location)
-    if (outcome.type === 'eliminated_spy') {
-      broadcastState({
-        ...roomState,
-        phase: 'ended',
-        remainingSecondsAtPause: getRemainingSeconds(roomState),
-        lastVoteOutcome: outcome,
-        result: {
-          winner: 'civilians',
-          accusedPlayerId: outcome.eliminatedPlayerId,
-          reason: outcome.summary,
-          endedAt: Date.now(),
-        },
-        updatedAt: Date.now(),
-      });
-      return;
-    }
-
-    const nextEliminated =
-      outcome.type === 'eliminated_civilian' && outcome.eliminatedPlayerId
-        ? [...eliminated, outcome.eliminatedPlayerId]
-        : eliminated;
-
-    broadcastState({
-      ...roomState,
-      phase: 'voting',
-      remainingSecondsAtPause: getRemainingSeconds(roomState),
-      eliminatedPlayerIds: nextEliminated,
-      lastVoteOutcome: outcome,
-      updatedAt: Date.now(),
-    });
+    finalizeVotingRound(roomState, false);
   };
 
   const handleContinueAfterVote = () => {
@@ -494,6 +561,7 @@ export function App() {
       votingRoundNumber: (roomState.votingRoundNumber ?? 1) + 1,
       startedAt: Date.now(),
       remainingSecondsAtPause: null,
+      votingStartedAt: null,
       firstPlayerId: nextFirstPlayerId,
       votes: {},
       lastVoteOutcome: null,
@@ -509,6 +577,7 @@ export function App() {
       votingRoundNumber: 1,
       startedAt: null,
       remainingSecondsAtPause: null,
+      votingStartedAt: null,
       votes: {},
       eliminatedPlayerIds: [],
       lastVoteOutcome: null,

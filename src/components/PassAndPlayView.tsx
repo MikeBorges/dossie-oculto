@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -34,9 +34,11 @@ import {
 import {
   evaluateVotesMap,
   evaluateVoteTally,
+  fillMissingVotesWithNobody,
   formatTimer,
   shuffleArray,
   VOTE_NOBODY_ID,
+  VOTING_DURATION_SECONDS,
 } from '../lib/gameEngine';
 import type { RoleAssignment, VoteOutcome } from '../types/game';
 import { LocationPosterArt } from './LocationPosterArt';
@@ -124,10 +126,28 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
   // Voting round state
   const [voteMode, setVoteMode] = useState<LocalVoteMode>('table');
   const [votingTriggeredByTimer, setVotingTriggeredByTimer] = useState(false);
+  const [votingRemainingSeconds, setVotingRemainingSeconds] = useState(
+    VOTING_DURATION_SECONDS
+  );
   const [tableTally, setTableTally] = useState<Record<string, number>>({});
   const [secretVoterIndex, setSecretVoterIndex] = useState(0);
   const [secretVoterReady, setSecretVoterReady] = useState(false);
   const [secretVotes, setSecretVotes] = useState<Record<string, string>>({});
+
+  const latestVotingRef = useRef({
+    round,
+    players,
+    voteMode,
+    tableTally,
+    secretVotes,
+  });
+  latestVotingRef.current = {
+    round,
+    players,
+    voteMode,
+    tableTally,
+    secretVotes,
+  };
 
   useEffect(() => {
     try {
@@ -137,7 +157,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
     }
   }, [players]);
 
-  // Countdown: when timer hits 00:00, open a Voting Round instead of ending the game!
+  // Countdown: when timer hits 00:00, open a 2-minute Voting Round instead of ending the game!
   useEffect(() => {
     if (stage !== 'playing' || isPaused) return;
     const interval = window.setInterval(() => {
@@ -145,6 +165,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
         if (prev <= 1) {
           window.clearInterval(interval);
           setVotingTriggeredByTimer(true);
+          setVotingRemainingSeconds(VOTING_DURATION_SECONDS);
           setTableTally({});
           setSecretVotes({});
           setSecretVoterIndex(0);
@@ -159,6 +180,90 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
     }, 1000);
     return () => window.clearInterval(interval);
   }, [stage, isPaused]);
+
+  // 2-minute Voting countdown: anyone who hasn't voted automatically votes for Nobody
+  const isLocalVotingActive = stage === 'voting' && Boolean(round) && !round?.lastVoteOutcome;
+  useEffect(() => {
+    if (!isLocalVotingActive) return;
+
+    const interval = window.setInterval(() => {
+      setVotingRemainingSeconds((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(interval);
+          const snap = latestVotingRef.current;
+          if (!snap.round || snap.round.lastVoteOutcome) return 0;
+
+          const activePlayers = snap.players.filter(
+            (p) => !snap.round!.eliminatedPlayerIds.includes(p.id)
+          );
+
+          let outcome: VoteOutcome;
+          let autoNobodyCount = 0;
+
+          if (snap.voteMode === 'secret') {
+            const filled = fillMissingVotesWithNobody(snap.secretVotes, activePlayers);
+            autoNobodyCount = filled.autoNobodyCount;
+            outcome = evaluateVotesMap(filled.votes, activePlayers, snap.round.spyId);
+          } else {
+            const castCount = Object.values(snap.tableTally).reduce((acc, n) => acc + n, 0);
+            autoNobodyCount = Math.max(0, activePlayers.length - castCount);
+            const filledTally: Record<string, number> = {
+              ...snap.tableTally,
+              [VOTE_NOBODY_ID]: (snap.tableTally[VOTE_NOBODY_ID] ?? 0) + autoNobodyCount,
+            };
+            outcome = evaluateVoteTally(filledTally, activePlayers, snap.round.spyId);
+          }
+
+          const finalOutcome: VoteOutcome =
+            autoNobodyCount > 0
+              ? {
+                  ...outcome,
+                  summary: `${outcome.summary} (${autoNobodyCount} ${
+                    autoNobodyCount === 1
+                      ? 'voto não registrado nos 2 min foi para Ninguém'
+                      : 'votos não registrados nos 2 min foram para Ninguém'
+                  }.)`,
+                }
+              : outcome;
+
+          if (finalOutcome.type === 'eliminated_spy') {
+            setRound((r) =>
+              r
+                ? {
+                    ...r,
+                    lastVoteOutcome: finalOutcome,
+                    result: {
+                      winner: 'civilians',
+                      reason: finalOutcome.summary,
+                    },
+                  }
+                : r
+            );
+            setStage('ended');
+          } else {
+            setRound((r) => {
+              if (!r) return r;
+              const nextEliminated =
+                finalOutcome.type === 'eliminated_civilian' &&
+                finalOutcome.eliminatedPlayerId
+                  ? [...r.eliminatedPlayerIds, finalOutcome.eliminatedPlayerId]
+                  : r.eliminatedPlayerIds;
+              return {
+                ...r,
+                eliminatedPlayerIds: nextEliminated,
+                lastVoteOutcome: finalOutcome,
+              };
+            });
+          }
+
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(interval);
+  }, [isLocalVotingActive]);
 
   const addPlayer = () => {
     if (players.length >= 10) return;
@@ -258,6 +363,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
 
   const handleOpenVoting = (byTimer = false) => {
     setVotingTriggeredByTimer(byTimer);
+    setVotingRemainingSeconds(VOTING_DURATION_SECONDS);
     setTableTally({});
     setSecretVotes({});
     setSecretVoterIndex(0);
@@ -1002,14 +1108,42 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
           /* Active Voting UI */
           <>
             <section className="deco-panel deco-corners rounded-2xl p-5 space-y-3">
-              <div className="flex items-center gap-2">
-                <Vote className="w-5 h-5 text-[#F6CE82]" />
-                <h1 className="font-display text-2xl font-bold text-white">
-                  {votingTriggeredByTimer ? 'Tempo Esgotado! Votação' : 'Rodada de Votação'}
-                </h1>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <Vote className="w-5 h-5 text-[#F6CE82]" />
+                  <h1 className="font-display text-2xl font-bold text-white">
+                    {votingTriggeredByTimer ? 'Tempo Esgotado! Votação' : 'Rodada de Votação'}
+                  </h1>
+                </div>
+                <div
+                  id="local-voting-timer"
+                  className={`inline-flex items-center gap-1.5 font-mono-code text-base font-bold tabular-nums px-3 py-1 rounded-xl border ${
+                    votingRemainingSeconds <= 30
+                      ? 'bg-[#C9433B]/25 border-[#E2554D] text-[#FF9B93]'
+                      : 'bg-[#080D14] border-[#D8A856]/50 text-[#F6CE82]'
+                  }`}
+                >
+                  <Clock className="w-4 h-4" />
+                  {formatTimer(votingRemainingSeconds)}
+                </div>
               </div>
+
+              <div className="h-1.5 w-full rounded-full bg-[#080D14] overflow-hidden">
+                <div
+                  className={`h-full transition-all duration-500 ${
+                    votingRemainingSeconds <= 30 ? 'bg-[#C9433B]' : 'bg-[#D8A856]'
+                  }`}
+                  style={{
+                    width: `${Math.max(
+                      0,
+                      Math.min(100, (votingRemainingSeconds / VOTING_DURATION_SECONDS) * 100)
+                    )}%`,
+                  }}
+                />
+              </div>
+
               <p className="text-xs sm:text-sm text-[#B5C6D6] leading-relaxed">
-                Uma pessoa só sai se for a <strong className="text-white">única mais votada</strong>. Se a maioria votar em <strong className="text-[#7BD3E2]">Ninguém</strong> (ou empatar), ninguém sai e começa uma nova rodada!
+                Vocês têm <strong className="text-white">2 minutos</strong> para votar — quem não votar a tempo vai para <strong className="text-[#7BD3E2]">Ninguém</strong> automaticamente. Uma pessoa só sai se for a <strong className="text-white">única mais votada</strong>!
               </p>
 
               {/* Mode Switch: Open Table Tally vs Secret Pass-the-Phone */}

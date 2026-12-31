@@ -15,9 +15,16 @@ import {
   UserX,
   Ban,
   ArrowRight,
+  Clock,
 } from 'lucide-react';
 import { LOCATION_BY_ID, SPY_CARD_ID } from '../data/locations';
-import { formatTimer, getRemainingSeconds, VOTE_NOBODY_ID } from '../lib/gameEngine';
+import {
+  formatTimer,
+  getRemainingSeconds,
+  getVotingRemainingSeconds,
+  VOTE_NOBODY_ID,
+  VOTING_DURATION_SECONDS,
+} from '../lib/gameEngine';
 import type { Player, RoomState } from '../types/game';
 import { SecretCard } from './SecretCard';
 import { LocationsPanel } from './LocationsPanel';
@@ -60,13 +67,25 @@ export const GameView: React.FC<GameViewProps> = ({
   const [remainingSeconds, setRemainingSeconds] = useState(() =>
     getRemainingSeconds(roomState)
   );
+  const [votingRemainingSeconds, setVotingRemainingSeconds] = useState(() =>
+    getVotingRemainingSeconds(roomState)
+  );
 
   useEffect(() => {
     setRemainingSeconds(getRemainingSeconds(roomState));
-    if (roomState.phase !== 'playing') return;
+    setVotingRemainingSeconds(getVotingRemainingSeconds(roomState));
+
+    const isPlayingTick = roomState.phase === 'playing';
+    const isVotingTick =
+      roomState.phase === 'voting' &&
+      roomState.lastVoteOutcome === null &&
+      Boolean(roomState.votingStartedAt);
+
+    if (!isPlayingTick && !isVotingTick) return;
 
     const timer = window.setInterval(() => {
-      setRemainingSeconds(getRemainingSeconds(roomState));
+      if (isPlayingTick) setRemainingSeconds(getRemainingSeconds(roomState));
+      if (isVotingTick) setVotingRemainingSeconds(getVotingRemainingSeconds(roomState));
     }, 500);
 
     return () => window.clearInterval(timer);
@@ -89,13 +108,22 @@ export const GameView: React.FC<GameViewProps> = ({
 
   const myAssignment = roomState.assignments[currentPlayerId];
   const firstPlayer = players.find((p) => p.id === roomState.firstPlayerId);
-  const progressPct = Math.max(
-    0,
-    Math.min(100, (remainingSeconds / Math.max(1, roomState.durationSeconds)) * 100)
-  );
-  const isUrgent = remainingSeconds <= 60 && roomState.phase === 'playing';
   const isVotingPhase = roomState.phase === 'voting';
   const outcome = roomState.lastVoteOutcome ?? null;
+  const isVotingActive = isVotingPhase && !outcome;
+
+  const progressPct = isVotingActive
+    ? Math.max(
+        0,
+        Math.min(100, (votingRemainingSeconds / Math.max(1, VOTING_DURATION_SECONDS)) * 100)
+      )
+    : Math.max(
+        0,
+        Math.min(100, (remainingSeconds / Math.max(1, roomState.durationSeconds)) * 100)
+      );
+  const isUrgent =
+    (remainingSeconds <= 60 && roomState.phase === 'playing') ||
+    (isVotingActive && votingRemainingSeconds <= 30);
 
   const activeIdsSet = new Set(activePlayers.map((p) => p.id));
   const voteCounts: Record<string, number> = {};
@@ -293,17 +321,25 @@ export const GameView: React.FC<GameViewProps> = ({
           <div className="flex items-center gap-2">
             <div
               id="game-timer-display"
-              className={`font-mono-code text-xl sm:text-2xl font-bold tabular-nums tracking-wider px-3.5 py-1 rounded-xl border ${
-                isVotingPhase
-                  ? 'bg-[#C9433B]/20 border-[#D8A856]/60 text-[#F6CE82]'
-                  : roomState.phase === 'paused'
-                    ? 'bg-[#142030] border-[#D8A856]/45 text-[#D8A856]'
-                    : isUrgent
-                      ? 'bg-[#C9433B]/20 border-[#C9433B]/55 text-[#EB7B73]'
-                      : 'bg-[#0E1622] border-[#56B8C9]/26 text-[#EDF2F4]'
+              className={`font-mono-code text-lg sm:text-2xl font-bold tabular-nums tracking-wider px-3.5 py-1 rounded-xl border ${
+                isVotingActive
+                  ? isUrgent
+                    ? 'bg-[#C9433B]/25 border-[#C9433B]/65 text-[#FF9B93]'
+                    : 'bg-[#C9433B]/18 border-[#D8A856]/60 text-[#F6CE82]'
+                  : isVotingPhase
+                    ? 'bg-[#142030] border-[#56B8C9]/45 text-[#7BD3E2]'
+                    : roomState.phase === 'paused'
+                      ? 'bg-[#142030] border-[#D8A856]/45 text-[#D8A856]'
+                      : isUrgent
+                        ? 'bg-[#C9433B]/20 border-[#C9433B]/55 text-[#EB7B73]'
+                        : 'bg-[#0E1622] border-[#56B8C9]/26 text-[#EDF2F4]'
               }`}
             >
-              {isVotingPhase ? 'VOTAÇÃO' : formatTimer(remainingSeconds)}
+              {isVotingActive
+                ? `VOTAÇÃO · ${formatTimer(votingRemainingSeconds)}`
+                : isVotingPhase
+                  ? 'APURAÇÃO'
+                  : formatTimer(remainingSeconds)}
             </div>
 
             {isHost && !isVotingPhase && (
@@ -339,13 +375,13 @@ export const GameView: React.FC<GameViewProps> = ({
         <div className="h-[2px] w-full bg-[#142030]">
           <div
             className={`h-full transition-all duration-500 ${
-              isVotingPhase
-                ? 'bg-[#D8A856]'
-                : isUrgent
-                  ? 'bg-[#C9433B]'
+              isUrgent
+                ? 'bg-[#C9433B]'
+                : isVotingActive
+                  ? 'bg-[#D8A856]'
                   : 'bg-gradient-to-r from-[#56B8C9] to-[#D8A856]'
             }`}
-            style={{ width: isVotingPhase ? '100%' : `${progressPct}%` }}
+            style={{ width: isVotingPhase && !isVotingActive ? '100%' : `${progressPct}%` }}
           />
         </div>
       </header>
@@ -353,13 +389,26 @@ export const GameView: React.FC<GameViewProps> = ({
       {/* Voting Alert Banner OR First Questioner Strip */}
       {isVotingPhase ? (
         <div className="px-4 pt-3">
-          <div className="rounded-xl bg-[#C9433B]/18 border border-[#D8A856]/45 px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
+          <div className="rounded-xl bg-[#C9433B]/18 border border-[#D8A856]/45 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="inline-flex items-center gap-2 text-white font-semibold">
               <Vote className="w-4 h-4 text-[#F6CE82] shrink-0" />
-              {remainingSeconds <= 0
-                ? 'Tempo esgotado! Rodada de Votação — escolham um suspeito ou votem em Ninguém.'
-                : 'Rodada de Votação aberta — escolham um suspeito ou votem em Ninguém.'}
+              {isVotingActive
+                ? 'Votação aberta (2 min) — quem não votar a tempo vota em Ninguém automaticamente.'
+                : 'Votação encerrada — confira o resultado abaixo.'}
             </span>
+            {isVotingActive && (
+              <span
+                id="online-voting-timer-badge"
+                className={`inline-flex items-center gap-1.5 font-mono-code text-xs font-bold px-2.5 py-1 rounded-lg border shrink-0 ${
+                  votingRemainingSeconds <= 30
+                    ? 'bg-[#C9433B]/30 border-[#E2554D] text-white'
+                    : 'bg-[#080D14]/90 border-[#D8A856]/45 text-[#F6CE82]'
+                }`}
+              >
+                <Clock className="w-3.5 h-3.5" />
+                {formatTimer(votingRemainingSeconds)}
+              </span>
+            )}
           </div>
         </div>
       ) : (

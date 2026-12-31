@@ -75,6 +75,7 @@ export function getOrCreatePlayerId(): string {
 }
 
 export const VOTE_NOBODY_ID = '__nobody__';
+export const VOTING_DURATION_SECONDS = 120; // 2 minutos para votar
 
 export function createInitialRoomState(code: string, hostId: string): RoomState {
   return {
@@ -86,6 +87,7 @@ export function createInitialRoomState(code: string, hostId: string): RoomState 
     durationSeconds: 420, // 7 minutos por padrão (faixa 5-8 min)
     startedAt: null,
     remainingSecondsAtPause: null,
+    votingStartedAt: null,
     locationId: null,
     spyId: null,
     firstPlayerId: null,
@@ -159,6 +161,7 @@ export function startNewRound(state: RoomState, players: Player[]): RoomState {
     votingRoundNumber: 1,
     startedAt: Date.now(),
     remainingSecondsAtPause: null,
+    votingStartedAt: null,
     locationId: location.id,
     spyId: spy.id,
     firstPlayerId: firstPlayer.id,
@@ -307,6 +310,29 @@ export function evaluateVotesMap(
     }
   }
   return evaluateVoteTally(tally, activePlayers, spyId);
+}
+
+export function fillMissingVotesWithNobody(
+  votes: Record<string, string>,
+  activePlayers: Array<{ id: string; name: string }>
+): { votes: Record<string, string>; autoNobodyCount: number } {
+  const filled: Record<string, string> = { ...votes };
+  let autoNobodyCount = 0;
+  for (const player of activePlayers) {
+    if (!filled[player.id]) {
+      filled[player.id] = VOTE_NOBODY_ID;
+      autoNobodyCount += 1;
+    }
+  }
+  return { votes: filled, autoNobodyCount };
+}
+
+export function getVotingRemainingSeconds(state: RoomState, now = Date.now()): number {
+  if (state.phase !== 'voting' || state.lastVoteOutcome !== null || !state.votingStartedAt) {
+    return 0;
+  }
+  const elapsed = Math.floor((now - state.votingStartedAt) / 1000);
+  return Math.max(0, VOTING_DURATION_SECONDS - elapsed);
 }
 
 export function getRemainingSeconds(state: RoomState, now = Date.now()): number {
