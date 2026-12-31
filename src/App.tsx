@@ -26,7 +26,6 @@ import { LobbyView } from './components/LobbyView';
 import { GameView } from './components/GameView';
 import { PassAndPlayView } from './components/PassAndPlayView';
 import { CardArtStudioModal } from './components/CardArtStudioModal';
-import { SupabaseConfigModal } from './components/SupabaseConfigModal';
 
 const PLAYER_NAME_KEY = 'dossie_oculto_player_name_v1';
 
@@ -50,13 +49,11 @@ export function App() {
   const [transportMode, setTransportMode] = useState<TransportMode>(() =>
     getSavedSupabaseCredentials() ? 'supabase' : 'local'
   );
-  const [supabaseVersion, setSupabaseVersion] = useState(0);
 
   const [localArtEntries, setLocalArtEntries] = useState<Record<string, CardArtEntry>>({});
   const [remoteArtUrls, setRemoteArtUrls] = useState<Record<string, string>>({});
 
   const [isArtStudioOpen, setIsArtStudioOpen] = useState(false);
-  const [isSupabaseModalOpen, setIsSupabaseModalOpen] = useState(false);
 
   const sessionRef = useRef<RoomSession | null>(null);
   const roomStateRef = useRef<RoomState | null>(null);
@@ -71,12 +68,6 @@ export function App() {
   useEffect(() => {
     void loadAllCardArt().then(setLocalArtEntries);
   }, []);
-
-  const isSupabaseConfigured = useMemo(
-    () => Boolean(getSavedSupabaseCredentials()),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [supabaseVersion]
-  );
 
   // Merge local IndexedDB art + host-synced remote Supabase Storage URLs
   const mergedArtUrls = useMemo(() => {
@@ -244,7 +235,6 @@ export function App() {
     roomCode,
     playerName,
     playerId,
-    supabaseVersion,
     broadcastState,
     broadcastRemoteArt,
     evaluateSpyGuess,
@@ -545,14 +535,12 @@ export function App() {
         <HomeView
           initialRoomCode={initialUrlCode}
           initialPlayerName={playerName}
-          isSupabaseConfigured={isSupabaseConfigured}
           spyArtUrl={mergedArtUrls[SPY_CARD_ID]}
           cardBackUrl={mergedArtUrls[CARD_BACK_ID]}
           onCreateRoom={handleCreateRoom}
           onJoinRoom={handleJoinRoom}
           onStartPassAndPlay={() => setIsPassAndPlay(true)}
           onOpenArtStudio={() => setIsArtStudioOpen(true)}
-          onOpenSupabaseConfig={() => setIsSupabaseModalOpen(true)}
         />
       ) : roomState.phase === 'lobby' ? (
         <LobbyView
@@ -569,7 +557,6 @@ export function App() {
           onAddBot={handleAddBot}
           onRemoveBot={handleRemoveBot}
           onLeaveRoom={handleLeaveRoom}
-          onOpenSupabaseConfig={() => setIsSupabaseModalOpen(true)}
         />
       ) : (
         <GameView
@@ -594,12 +581,6 @@ export function App() {
         onClose={() => setIsArtStudioOpen(false)}
         artEntries={localArtEntries}
         onArtUpdated={handleArtUpdated}
-      />
-
-      <SupabaseConfigModal
-        isOpen={isSupabaseModalOpen}
-        onClose={() => setIsSupabaseModalOpen(false)}
-        onCredentialsSaved={() => setSupabaseVersion((v) => v + 1)}
       />
     </div>
   );

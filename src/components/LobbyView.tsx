@@ -9,7 +9,6 @@ import {
   LogOut,
   Bot,
   Trash2,
-  Database,
   ChevronDown,
   ChevronUp,
   Share2,
@@ -37,7 +36,6 @@ interface LobbyViewProps {
   onAddBot: () => void;
   onRemoveBot: (botId: string) => void;
   onLeaveRoom: () => void;
-  onOpenSupabaseConfig: () => void;
 }
 
 const DURATION_OPTIONS = [
@@ -61,7 +59,6 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   onAddBot,
   onRemoveBot,
   onLeaveRoom,
-  onOpenSupabaseConfig,
 }) => {
   const [copiedType, setCopiedType] = useState<'code' | 'link' | null>(null);
   const [showLocationsConfig, setShowLocationsConfig] = useState(false);
@@ -114,27 +111,23 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           Sair
         </button>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onOpenSupabaseConfig}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0E1622] border border-[#56B8C9]/20 text-xs text-[#93A6B8] hover:text-[#EDF2F4]"
-            title="Configurar conexão Supabase Realtime"
-          >
-            <span
-              className={`w-2 h-2 rounded-full ${
-                connectionStatus === 'error'
-                  ? 'bg-[#C9433B]'
-                  : transportMode === 'supabase'
-                    ? 'bg-[#4B9B78]'
-                    : 'bg-[#D8A856]'
-              }`}
-            />
-            <Database className="w-3.5 h-3.5 hidden sm:inline" />
-            <span className="text-[11px]">
-              {transportMode === 'supabase' ? 'Supabase' : 'Local'}
-            </span>
-          </button>
+        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0E1622] border border-[#56B8C9]/20 text-[11px] text-[#93A6B8]">
+          <span
+            className={`w-2 h-2 rounded-full ${
+              connectionStatus === 'error'
+                ? 'bg-[#C9433B]'
+                : transportMode === 'supabase'
+                  ? 'bg-[#4B9B78]'
+                  : 'bg-[#D8A856]'
+            }`}
+          />
+          <span>
+            {connectionStatus === 'error'
+              ? 'Reconectando'
+              : transportMode === 'supabase'
+                ? 'Sala Online'
+                : 'Modo Local'}
+          </span>
         </div>
       </header>
 

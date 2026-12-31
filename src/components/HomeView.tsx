@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   ArrowRight,
   Plus,
-  Database,
   BookOpen,
   ChevronDown,
   ChevronUp,
@@ -15,27 +14,23 @@ import infiltradoIcon from '../assets/infiltrado-icon.webp?inline';
 interface HomeViewProps {
   initialRoomCode: string;
   initialPlayerName: string;
-  isSupabaseConfigured: boolean;
   spyArtUrl?: string;
   cardBackUrl?: string;
   onCreateRoom: (playerName: string) => void;
   onJoinRoom: (playerName: string, roomCode: string) => void;
   onStartPassAndPlay: () => void;
   onOpenArtStudio: () => void;
-  onOpenSupabaseConfig: () => void;
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
   initialRoomCode,
   initialPlayerName,
-  isSupabaseConfigured,
   spyArtUrl,
   cardBackUrl,
   onCreateRoom,
   onJoinRoom,
   onStartPassAndPlay,
   onOpenArtStudio,
-  onOpenSupabaseConfig,
 }) => {
   const [name, setName] = useState(initialPlayerName);
   const [code, setCode] = useState(initialRoomCode);
@@ -88,25 +83,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
               Dedução Social
             </span>
           </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            id="btn-home-supabase"
-            type="button"
-            onClick={onOpenSupabaseConfig}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0E1622] border border-[#56B8C9]/20 text-xs font-medium text-[#93A6B8] hover:text-[#EDF2F4] hover:border-[#56B8C9]/45 transition-colors"
-          >
-            <span
-              className={`w-2 h-2 rounded-full ${
-                isSupabaseConfigured ? 'bg-[#4B9B78]' : 'bg-[#D8A856]'
-              }`}
-            />
-            <Database className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">
-              {isSupabaseConfigured ? 'Supabase Online' : 'Supabase'}
-            </span>
-          </button>
         </div>
       </header>
 
@@ -363,7 +339,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <footer className="pt-4 border-t border-[#56B8C9]/12 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#93A6B8]/80">
         <span>30 locais ilustrados · 240 papéis · Otimizado para celular</span>
         <span className="font-mono-code text-[#7BD3E2]/85">
-          {isSupabaseConfigured ? 'Supabase Realtime Ativo' : 'Modo Local Multi-Abas'}
+          Salas Online · 1 Celular
         </span>
       </footer>
     </main>
