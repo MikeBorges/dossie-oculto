@@ -25,7 +25,7 @@ import { HomeView } from './components/HomeView';
 import { LobbyView } from './components/LobbyView';
 import { GameView } from './components/GameView';
 import { PassAndPlayView } from './components/PassAndPlayView';
-import { CardArtStudioModal } from './components/CardArtStudioModal';
+import { DeckGalleryModal } from './components/DeckGalleryModal';
 
 const PLAYER_NAME_KEY = 'dossie_oculto_player_name_v1';
 
@@ -53,7 +53,7 @@ export function App() {
   const [localArtEntries, setLocalArtEntries] = useState<Record<string, CardArtEntry>>({});
   const [remoteArtUrls, setRemoteArtUrls] = useState<Record<string, string>>({});
 
-  const [isArtStudioOpen, setIsArtStudioOpen] = useState(false);
+  const [isDeckGalleryOpen, setIsDeckGalleryOpen] = useState(false);
 
   const sessionRef = useRef<RoomSession | null>(null);
   const roomStateRef = useRef<RoomState | null>(null);
@@ -517,13 +517,6 @@ export function App() {
     });
   };
 
-  const handleArtUpdated = (entries: Record<string, CardArtEntry>) => {
-    setLocalArtEntries(entries);
-    if (roomCode) {
-      broadcastRemoteArt(entries);
-    }
-  };
-
   return (
     <div className="dossier-grain min-h-[100dvh] bg-[#080D14] text-[#EDF2F4]">
       {isPassAndPlay ? (
@@ -540,7 +533,7 @@ export function App() {
           onCreateRoom={handleCreateRoom}
           onJoinRoom={handleJoinRoom}
           onStartPassAndPlay={() => setIsPassAndPlay(true)}
-          onOpenArtStudio={() => setIsArtStudioOpen(true)}
+          onOpenDeckGallery={() => setIsDeckGalleryOpen(true)}
         />
       ) : roomState.phase === 'lobby' ? (
         <LobbyView
@@ -576,11 +569,10 @@ export function App() {
         />
       )}
 
-      <CardArtStudioModal
-        isOpen={isArtStudioOpen}
-        onClose={() => setIsArtStudioOpen(false)}
-        artEntries={localArtEntries}
-        onArtUpdated={handleArtUpdated}
+      <DeckGalleryModal
+        isOpen={isDeckGalleryOpen}
+        onClose={() => setIsDeckGalleryOpen(false)}
+        customArtUrls={mergedArtUrls}
       />
     </div>
   );

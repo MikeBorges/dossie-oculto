@@ -19,7 +19,7 @@ interface HomeViewProps {
   onCreateRoom: (playerName: string) => void;
   onJoinRoom: (playerName: string, roomCode: string) => void;
   onStartPassAndPlay: () => void;
-  onOpenArtStudio: () => void;
+  onOpenDeckGallery: () => void;
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
@@ -30,7 +30,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onCreateRoom,
   onJoinRoom,
   onStartPassAndPlay,
-  onOpenArtStudio,
+  onOpenDeckGallery,
 }) => {
   const [name, setName] = useState(initialPlayerName);
   const [code, setCode] = useState(initialRoomCode);
@@ -297,10 +297,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
         {/* Right: Collector 2:3 Card Fan Matching the Site Design */}
         <div className="hidden md:flex md:col-span-5 justify-center items-center">
           <button
+            id="btn-home-deck-gallery"
             type="button"
-            onClick={onOpenArtStudio}
+            onClick={onOpenDeckGallery}
             className="relative w-[244px] h-[366px] group focus:outline-none"
-            title="Abrir galeria e upload de cartas 2:3"
+            title="Ver os 30 locais e cartas do baralho"
           >
             <div
               aria-hidden="true"
@@ -324,10 +325,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
               />
               <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#080D14]/96 via-[#080D14]/55 to-transparent p-4 text-left">
                 <span className="font-mono-code text-[10px] uppercase tracking-[0.2em] text-[#7BD3E2]">
-                  32 Artes 2:3
+                  30 Locais · 240 Papéis
                 </span>
                 <p className="font-display text-sm font-semibold text-[#EDF2F4] mt-0.5">
-                  Explorar baralho completo →
+                  Ver baralho completo →
                 </p>
               </div>
             </div>
