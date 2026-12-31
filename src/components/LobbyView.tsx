@@ -88,11 +88,11 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const shareUrl = `${window.location.origin}${window.location.pathname}?sala=${roomState.code}`;
 
   const handleInviteShare = async () => {
-    const shareText = `Bora jogar Dossiê Oculto (Spyfall)! Entre na minha sala ${roomState.code}:`;
+    const shareText = `Bora jogar Infiltrado! Entre na minha sala ${roomState.code}:`;
     if (typeof navigator.share === 'function') {
       try {
         await navigator.share({
-          title: `Dossiê Oculto · Sala ${roomState.code}`,
+          title: `Infiltrado · Sala ${roomState.code}`,
           text: shareText,
           url: shareUrl,
         });
@@ -457,7 +457,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 </button>
                 {!canStart && (
                   <p className="text-[11px] text-[#93A6B8] text-center mt-2.5 leading-relaxed">
-                    Mínimo de <strong className="text-[#EDF2F4]">3 jogadores</strong> para sortear o Espião. Convide amigos ou adicione agentes de teste ao lado.
+                    Mínimo de <strong className="text-[#EDF2F4]">3 jogadores</strong> para sortear o Infiltrado. Convide amigos ou adicione agentes de teste ao lado.
                   </p>
                 )}
               </>

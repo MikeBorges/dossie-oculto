@@ -1,4 +1,4 @@
-name: Deploy Dossiê Oculto to GitHub Pages
+name: Deploy Infiltrado to GitHub Pages
 
 on:
   push:

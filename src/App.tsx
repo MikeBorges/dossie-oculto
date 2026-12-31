@@ -4,12 +4,14 @@ import { loadAllCardArt } from './lib/artStorage';
 import {
   createBotPlayer,
   createInitialRoomState,
+  evaluateVotesMap,
   generateRoomCode,
   getOrCreatePlayerId,
   getRemainingSeconds,
   normalizeRoomCode,
   pickAvatarColor,
   startNewRound,
+  VOTE_NOBODY_ID,
 } from './lib/gameEngine';
 import {
   connectToRoom,
@@ -136,8 +138,8 @@ export function App() {
           guessedLocationId: locationId,
           endedAt: Date.now(),
           reason: isCorrect
-            ? `O Espião acertou o local secreto (${guessedLoc?.name ?? locationId})!`
-            : `O Espião arriscou "${guessedLoc?.name ?? locationId}", mas o local secreto era "${secretLoc?.name ?? ''}".`,
+            ? `O Infiltrado acertou o local secreto (${guessedLoc?.name ?? locationId})!`
+            : `O Infiltrado arriscou "${guessedLoc?.name ?? locationId}", mas o local secreto era "${secretLoc?.name ?? ''}".`,
         },
         updatedAt: Date.now(),
       };
@@ -209,6 +211,15 @@ export function App() {
             });
             broadcastRemoteArt(localArtEntriesRef.current);
           } else if (event.type === 'cast_vote') {
+            const eliminated = current.eliminatedPlayerIds ?? [];
+            if (
+              current.lastVoteOutcome !== null ||
+              eliminated.includes(event.voterId) ||
+              (event.targetId !== VOTE_NOBODY_ID && eliminated.includes(event.targetId)) ||
+              event.targetId === event.voterId
+            ) {
+              return;
+            }
             const next: RoomState = {
               ...current,
               votes: { ...current.votes, [event.voterId]: event.targetId },
@@ -239,7 +250,7 @@ export function App() {
     evaluateSpyGuess,
   ]);
 
-  // Host monitors countdown expiration
+  // Host monitors countdown expiration -> transitions to Voting Round (never ends the game)
   useEffect(() => {
     if (!roomState || roomState.phase !== 'playing' || roomState.hostId !== playerId) {
       return;
@@ -251,13 +262,9 @@ export function App() {
       if (getRemainingSeconds(current) <= 0) {
         const next: RoomState = {
           ...current,
-          phase: 'ended',
+          phase: 'voting',
           remainingSecondsAtPause: 0,
-          result: {
-            winner: 'spy',
-            reason: 'O tempo esgotou antes que os civis descobrissem o Espião!',
-            endedAt: Date.now(),
-          },
+          lastVoteOutcome: null,
           updatedAt: Date.now(),
         };
         broadcastState(next);
@@ -383,8 +390,29 @@ export function App() {
     }
   };
 
+  const handleOpenVoting = () => {
+    if (!roomState || roomState.hostId !== playerId) return;
+    if (roomState.phase !== 'playing' && roomState.phase !== 'paused') return;
+    broadcastState({
+      ...roomState,
+      phase: 'voting',
+      remainingSecondsAtPause: getRemainingSeconds(roomState),
+      lastVoteOutcome: null,
+      updatedAt: Date.now(),
+    });
+  };
+
   const handleCastVote = (targetPlayerId: string) => {
     if (!roomState || targetPlayerId === playerId) return;
+    const eliminated = roomState.eliminatedPlayerIds ?? [];
+    if (
+      roomState.lastVoteOutcome !== null ||
+      eliminated.includes(playerId) ||
+      (targetPlayerId !== VOTE_NOBODY_ID && eliminated.includes(targetPlayerId))
+    ) {
+      return;
+    }
+
     if (roomState.hostId === playerId) {
       broadcastState({
         ...roomState,
@@ -422,37 +450,63 @@ export function App() {
 
   const handleFinalizeVotes = () => {
     if (!roomState || roomState.hostId !== playerId) return;
-    const tally: Record<string, number> = {};
-    for (const targetId of Object.values(roomState.votes)) {
-      tally[targetId] = (tally[targetId] ?? 0) + 1;
+    const eliminated = roomState.eliminatedPlayerIds ?? [];
+    const activePlayers = allPlayers.filter((p) => !eliminated.includes(p.id));
+    const outcome = evaluateVotesMap(roomState.votes, activePlayers, roomState.spyId);
+
+    // Game ONLY ends when Civis catch the Infiltrado (or when Infiltrado guesses the location)
+    if (outcome.type === 'eliminated_spy') {
+      broadcastState({
+        ...roomState,
+        phase: 'ended',
+        remainingSecondsAtPause: getRemainingSeconds(roomState),
+        lastVoteOutcome: outcome,
+        result: {
+          winner: 'civilians',
+          accusedPlayerId: outcome.eliminatedPlayerId,
+          reason: outcome.summary,
+          endedAt: Date.now(),
+        },
+        updatedAt: Date.now(),
+      });
+      return;
     }
 
-    const sorted = Object.entries(tally).sort((a, b) => b[1] - a[1]);
-    const top = sorted[0];
-    const isTie = sorted.length > 1 && sorted[1][1] === top[1];
-    const accusedId = top && !isTie ? top[0] : undefined;
-    const accusedPlayer = allPlayers.find((p) => p.id === accusedId);
-    const caughtSpy = Boolean(accusedId && accusedId === roomState.spyId);
-
-    let reason = 'A votação terminou sem maioria. O Espião escapou ileso!';
-    if (caughtSpy && accusedPlayer) {
-      reason = `${accusedPlayer.name} recebeu a maioria dos votos e realmente era o Espião!`;
-    } else if (accusedPlayer) {
-      reason = `${accusedPlayer.name} foi acusado(a), mas era um Civil inocente! O Espião venceu.`;
-    } else if (isTie) {
-      reason = 'Houve empate na votação! Sem consenso, o Espião escapou.';
-    }
+    const nextEliminated =
+      outcome.type === 'eliminated_civilian' && outcome.eliminatedPlayerId
+        ? [...eliminated, outcome.eliminatedPlayerId]
+        : eliminated;
 
     broadcastState({
       ...roomState,
-      phase: 'ended',
+      phase: 'voting',
       remainingSecondsAtPause: getRemainingSeconds(roomState),
-      result: {
-        winner: caughtSpy ? 'civilians' : 'spy',
-        accusedPlayerId: accusedId,
-        reason,
-        endedAt: Date.now(),
-      },
+      eliminatedPlayerIds: nextEliminated,
+      lastVoteOutcome: outcome,
+      updatedAt: Date.now(),
+    });
+  };
+
+  const handleContinueAfterVote = () => {
+    if (!roomState || roomState.hostId !== playerId) return;
+    const eliminated = roomState.eliminatedPlayerIds ?? [];
+    const activePlayers = allPlayers.filter((p) => !eliminated.includes(p.id));
+    const currentFirstStillActive = activePlayers.some(
+      (p) => p.id === roomState.firstPlayerId
+    );
+    const nextFirstPlayerId = currentFirstStillActive
+      ? roomState.firstPlayerId
+      : activePlayers[0]?.id ?? roomState.firstPlayerId;
+
+    broadcastState({
+      ...roomState,
+      phase: 'playing',
+      votingRoundNumber: (roomState.votingRoundNumber ?? 1) + 1,
+      startedAt: Date.now(),
+      remainingSecondsAtPause: null,
+      firstPlayerId: nextFirstPlayerId,
+      votes: {},
+      lastVoteOutcome: null,
       updatedAt: Date.now(),
     });
   };
@@ -462,9 +516,12 @@ export function App() {
     broadcastState({
       ...roomState,
       phase: 'lobby',
+      votingRoundNumber: 1,
       startedAt: null,
       remainingSecondsAtPause: null,
       votes: {},
+      eliminatedPlayerIds: [],
+      lastVoteOutcome: null,
       result: null,
       updatedAt: Date.now(),
     });
@@ -525,9 +582,11 @@ export function App() {
           currentPlayerId={playerId}
           customArtUrls={mergedArtUrls}
           onTogglePause={handleTogglePause}
+          onOpenVoting={handleOpenVoting}
           onCastVote={handleCastVote}
           onSpyGuessLocation={handleSpyGuessLocation}
           onFinalizeVotes={handleFinalizeVotes}
+          onContinueAfterVote={handleContinueAfterVote}
           onNewRound={handleStartGame}
           onReturnToLobby={handleReturnToLobby}
           onLeaveRoom={handleLeaveRoom}

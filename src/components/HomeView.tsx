@@ -142,10 +142,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
               Dedução Social · 30 Cenários · 240 Papéis
             </p>
             <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-[-0.02em] text-[#EDF2F4] leading-[1.06]">
-              Dossiê Oculto
+              Infiltrado
             </h1>
             <p className="text-sm sm:text-base text-[#93A6B8] mt-3 leading-relaxed max-w-md">
-              Um jogo de investigação no estilo <strong className="text-[#EDF2F4] font-semibold">Spyfall</strong>. Todos conhecem o local secreto e sua função — exceto um Espião infiltrado.
+              Um jogo multiplayer de investigação e dedução social. Todos conhecem o local secreto e sua função — exceto o <strong className="text-[#EDF2F4] font-semibold">Infiltrado</strong>.
             </p>
           </div>
 
@@ -254,13 +254,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
             {showRules && (
               <div className="px-4 pb-4 pt-2 text-xs text-[#93A6B8] space-y-2 leading-relaxed border-t border-[#56B8C9]/12">
                 <p>
-                  <strong className="text-[#EDF2F4]">1. Papéis Secretos:</strong> Um jogador recebe a carta de <span className="text-[#EB7B73] font-semibold">Espião</span>. Os demais recebem o mesmo local (entre 30 cenários) e uma função descrita.
+                  <strong className="text-[#EDF2F4]">1. Papéis Secretos:</strong> Um jogador recebe a carta de <span className="text-[#EB7B73] font-semibold">Infiltrado</span>. Os demais recebem o mesmo local (entre 30 cenários) e uma função descrita.
                 </p>
                 <p>
-                  <strong className="text-[#EDF2F4]">2. Interrogatório:</strong> Em 5 a 8 minutos, façam perguntas sutis uns aos outros sem entregar o local de bandeja.
+                  <strong className="text-[#EDF2F4]">2. Tempo &amp; Votação:</strong> Quando o cronômetro zera, abre uma rodada de votação (com opção de votar em ninguém). Uma pessoa só sai se for a mais votada — se a maioria votar em ninguém, ninguém sai e começa uma nova rodada!
                 </p>
                 <p>
-                  <strong className="text-[#EDF2F4]">3. Vitória:</strong> Civis vencem descobrindo o Espião na votação. O Espião vence sobrevivendo ao tempo ou acertando o local secreto.
+                  <strong className="text-[#EDF2F4]">3. Vitória:</strong> O jogo só termina quando os Civis eliminam o Infiltrado na votação ou quando o Infiltrado descobre (ou erra) o local secreto.
                 </p>
               </div>
             )}
@@ -288,11 +288,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
               />
             </div>
 
-            {/* Front Spy Card Tilted Right */}
+            {/* Front Infiltrado Card Tilted Right */}
             <div className="absolute inset-0 rounded-2xl overflow-hidden shadow-[0_30px_65px_rgba(0,0,0,0.8)] ring-1 ring-[#D8A856]/35 rotate-4 translate-x-4 transition-transform duration-500 group-hover:rotate-7 group-hover:translate-x-7">
               <img
                 src={spyArtUrl || DEFAULT_SPY_ART}
-                alt="Carta do Espião 2:3"
+                alt="Carta do Infiltrado 2:3"
                 className="w-full h-full object-cover"
               />
               <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#080D14]/96 via-[#080D14]/55 to-transparent p-4 text-left">

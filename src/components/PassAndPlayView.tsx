@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowRight,
   Plus,
+  Minus,
   Trash2,
   Clock,
   Play,
@@ -16,6 +18,10 @@ import {
   MessageSquare,
   Crosshair,
   Image as ImageIcon,
+  Vote,
+  Ban,
+  UserX,
+  Lock,
 } from 'lucide-react';
 import {
   ALL_LOCATION_IDS,
@@ -26,8 +32,14 @@ import {
   PRINCIPAL_LOCATION_IDS,
   SPY_CARD_ID,
 } from '../data/locations';
-import { formatTimer, shuffleArray } from '../lib/gameEngine';
-import type { RoleAssignment } from '../types/game';
+import {
+  evaluateVotesMap,
+  evaluateVoteTally,
+  formatTimer,
+  shuffleArray,
+  VOTE_NOBODY_ID,
+} from '../lib/gameEngine';
+import type { RoleAssignment, VoteOutcome } from '../types/game';
 import { LocationPosterArt } from './LocationPosterArt';
 import { LocationsPanel } from './LocationsPanel';
 
@@ -37,7 +49,8 @@ interface PassAndPlayViewProps {
   onOpenArtStudio: () => void;
 }
 
-type LocalStage = 'setup' | 'handoff' | 'playing' | 'ended';
+type LocalStage = 'setup' | 'handoff' | 'playing' | 'voting' | 'ended';
+type LocalVoteMode = 'table' | 'secret';
 
 interface LocalPlayer {
   id: string;
@@ -46,10 +59,13 @@ interface LocalPlayer {
 
 interface LocalRound {
   roundNumber: number;
+  votingRoundNumber: number;
   locationId: string;
   spyId: string;
   firstPlayerId: string;
   assignments: Record<string, RoleAssignment>;
+  eliminatedPlayerIds: string[];
+  lastVoteOutcome: VoteOutcome | null;
   result: { winner: 'civilians' | 'spy'; reason: string } | null;
 }
 
@@ -108,6 +124,14 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
   const [isPaused, setIsPaused] = useState(false);
   const [spyGuessActive, setSpyGuessActive] = useState(false);
 
+  // Voting round state
+  const [voteMode, setVoteMode] = useState<LocalVoteMode>('table');
+  const [votingTriggeredByTimer, setVotingTriggeredByTimer] = useState(false);
+  const [tableTally, setTableTally] = useState<Record<string, number>>({});
+  const [secretVoterIndex, setSecretVoterIndex] = useState(0);
+  const [secretVoterReady, setSecretVoterReady] = useState(false);
+  const [secretVotes, setSecretVotes] = useState<Record<string, string>>({});
+
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_PLAYERS_KEY, JSON.stringify(players));
@@ -116,24 +140,21 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
     }
   }, [players]);
 
+  // Countdown: when timer hits 00:00, open a Voting Round instead of ending the game!
   useEffect(() => {
     if (stage !== 'playing' || isPaused) return;
     const interval = window.setInterval(() => {
       setRemainingSeconds((prev) => {
         if (prev <= 1) {
           window.clearInterval(interval);
-          setRound((r) =>
-            r
-              ? {
-                  ...r,
-                  result: {
-                    winner: 'spy',
-                    reason: 'O tempo esgotou! Agora façam a votação final na mesa ou revelem o Espião.',
-                  },
-                }
-              : r
-          );
-          setStage('ended');
+          setVotingTriggeredByTimer(true);
+          setTableTally({});
+          setSecretVotes({});
+          setSecretVoterIndex(0);
+          setSecretVoterReady(false);
+          setSpyGuessActive(false);
+          setRound((r) => (r ? { ...r, lastVoteOutcome: null } : r));
+          setStage('voting');
           return 0;
         }
         return prev - 1;
@@ -186,7 +207,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
           playerId: p.id,
           isSpy: true,
           locationId: null,
-          role: 'Espião Infiltrado',
+          role: 'Infiltrado',
           roleDescription:
             'Você não sabe o local. Ouça as perguntas, disfarce suas respostas e descubra onde todos estão.',
         };
@@ -205,10 +226,13 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
 
     setRound((prev) => ({
       roundNumber: (prev?.roundNumber ?? 0) + 1,
+      votingRoundNumber: 1,
       locationId: location.id,
       spyId: spy.id,
       firstPlayerId: firstPlayer.id,
       assignments,
+      eliminatedPlayerIds: [],
+      lastVoteOutcome: null,
       result: null,
     }));
     setHandoffIndex(0);
@@ -216,6 +240,11 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
     setRemainingSeconds(durationSeconds);
     setIsPaused(false);
     setSpyGuessActive(false);
+    setTableTally({});
+    setSecretVotes({});
+    setSecretVoterIndex(0);
+    setSecretVoterReady(false);
+    setVotingTriggeredByTimer(false);
     setStage('handoff');
   };
 
@@ -230,6 +259,97 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
     }, 320);
   };
 
+  const handleOpenVoting = (byTimer = false) => {
+    setVotingTriggeredByTimer(byTimer);
+    setTableTally({});
+    setSecretVotes({});
+    setSecretVoterIndex(0);
+    setSecretVoterReady(false);
+    setSpyGuessActive(false);
+    setRound((r) => (r ? { ...r, lastVoteOutcome: null } : r));
+    setStage('voting');
+  };
+
+  const applyVoteOutcome = (outcome: VoteOutcome) => {
+    if (!round) return;
+    if (outcome.type === 'eliminated_spy') {
+      setRound({
+        ...round,
+        lastVoteOutcome: outcome,
+        result: {
+          winner: 'civilians',
+          reason: outcome.summary,
+        },
+      });
+      setStage('ended');
+      return;
+    }
+
+    const nextEliminated =
+      outcome.type === 'eliminated_civilian' && outcome.eliminatedPlayerId
+        ? [...round.eliminatedPlayerIds, outcome.eliminatedPlayerId]
+        : round.eliminatedPlayerIds;
+
+    setRound({
+      ...round,
+      eliminatedPlayerIds: nextEliminated,
+      lastVoteOutcome: outcome,
+    });
+  };
+
+  const handleTallyTableVotes = () => {
+    if (!round) return;
+    const activePlayers = players.filter(
+      (p) => !round.eliminatedPlayerIds.includes(p.id)
+    );
+    const outcome = evaluateVoteTally(tableTally, activePlayers, round.spyId);
+    applyVoteOutcome(outcome);
+  };
+
+  const handleCastSecretVote = (voterId: string, targetId: string) => {
+    if (!round) return;
+    const activePlayers = players.filter(
+      (p) => !round.eliminatedPlayerIds.includes(p.id)
+    );
+    const nextVotes = { ...secretVotes, [voterId]: targetId };
+    setSecretVotes(nextVotes);
+    setSecretVoterReady(false);
+
+    if (secretVoterIndex + 1 < activePlayers.length) {
+      setSecretVoterIndex((i) => i + 1);
+    } else {
+      const outcome = evaluateVotesMap(nextVotes, activePlayers, round.spyId);
+      applyVoteOutcome(outcome);
+    }
+  };
+
+  const handleContinueAfterVote = () => {
+    if (!round) return;
+    const activePlayers = players.filter(
+      (p) => !round.eliminatedPlayerIds.includes(p.id)
+    );
+    const firstStillActive = activePlayers.some((p) => p.id === round.firstPlayerId);
+    const nextFirstId = firstStillActive
+      ? round.firstPlayerId
+      : activePlayers[0]?.id ?? round.firstPlayerId;
+
+    setRound({
+      ...round,
+      votingRoundNumber: round.votingRoundNumber + 1,
+      firstPlayerId: nextFirstId,
+      lastVoteOutcome: null,
+    });
+    setTableTally({});
+    setSecretVotes({});
+    setSecretVoterIndex(0);
+    setSecretVoterReady(false);
+    setVotingTriggeredByTimer(false);
+    setRemainingSeconds(durationSeconds);
+    setIsPaused(false);
+    setSpyGuessActive(false);
+    setStage('playing');
+  };
+
   const handleSpyGuess = (locationId: string) => {
     if (!round) return;
     const guessed = LOCATION_BY_ID[locationId];
@@ -240,27 +360,11 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
       result: {
         winner: isCorrect ? 'spy' : 'civilians',
         reason: isCorrect
-          ? `O Espião acertou o local secreto (${guessed?.name ?? ''})!`
-          : `O Espião arriscou "${guessed?.name ?? ''}", mas o local secreto era "${secret?.name ?? ''}".`,
+          ? `O Infiltrado acertou o local secreto (${guessed?.name ?? ''})!`
+          : `O Infiltrado arriscou "${guessed?.name ?? ''}", mas o local secreto era "${secret?.name ?? ''}".`,
       },
     });
     setSpyGuessActive(false);
-    setStage('ended');
-  };
-
-  const handleRevealEnd = (winner: 'civilians' | 'spy') => {
-    if (!round) return;
-    const spyPlayer = players.find((p) => p.id === round.spyId);
-    setRound({
-      ...round,
-      result: {
-        winner,
-        reason:
-          winner === 'civilians'
-            ? `Os Civis identificaram o Espião (${spyPlayer?.name ?? ''})!`
-            : `O Espião (${spyPlayer?.name ?? ''}) enganou a mesa e escapou!`,
-      },
-    });
     setStage('ended');
   };
 
@@ -294,14 +398,14 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
           <div className="flex items-center gap-2.5 mb-1">
             <Smartphone className="w-4 h-4 text-[#D8A856]" />
             <span className="font-mono-code text-[11px] uppercase tracking-[0.22em] text-[#D8A856]">
-              Modo Local · 1 Celular
+              Infiltrado · 1 Celular
             </span>
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">
             Passa o Celular
           </h1>
           <p className="text-xs sm:text-sm text-[#93A6B8] mt-1 leading-relaxed">
-            Jogue presencialmente usando apenas um aparelho. Cada jogador vê sua carta em segredo e passa o celular para o próximo.
+            Jogue presencialmente usando apenas um aparelho. Quando o tempo acabar, abre uma rodada de votação — o jogo só termina quando o Infiltrado descobre o local ou é eliminado!
           </p>
         </section>
 
@@ -379,7 +483,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
             <div className="flex items-center gap-2 mb-2.5">
               <Clock className="w-4 h-4 text-[#56B8C9]" />
               <h2 className="font-display text-base font-semibold text-white">
-                Timer da Rodada
+                Timer de Cada Rodada
               </h2>
             </div>
             <div className="grid grid-cols-4 gap-1.5">
@@ -531,7 +635,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#05080E] via-transparent to-[#05080E]/60 flex flex-col justify-between p-4">
                     <span className="font-mono-code text-[11px] font-bold uppercase tracking-[0.18em] text-[#9CE7F5] bg-[#060B12]/95 border border-[#56B8C9]/45 px-3 py-1 rounded-md self-start">
-                      Dossiê Lacrado
+                      Carta Lacrada
                     </span>
                     <div className="bg-[#060B12]/96 rounded-xl px-4 py-3.5 text-center border border-[#56B8C9]/40">
                       <p className="font-display text-lg font-bold text-white">
@@ -567,7 +671,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                           Você é o
                         </p>
                         <h2 className="font-display text-2xl font-bold text-white mt-0.5">
-                          Espião
+                          Infiltrado
                         </h2>
                         <p className="text-[13px] font-medium text-[#F5E8E7] leading-snug mt-2">
                           {assignment.roleDescription}
@@ -654,6 +758,10 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
 
   // 3. SHARED TABLETOP TIMER & LOCATIONS SCREEN
   if (stage === 'playing' && round) {
+    const activePlayers = players.filter(
+      (p) => !round.eliminatedPlayerIds.includes(p.id)
+    );
+    const eliminatedCount = round.eliminatedPlayerIds.length;
     const firstPlayer = players.find((p) => p.id === round.firstPlayerId);
     const progressPct = Math.max(
       0,
@@ -666,7 +774,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
         <header className="sticky top-0 z-30 bg-[#080D14]/94 backdrop-blur-md border-b border-[#56B8C9]/18">
           <div className="px-4 py-3 flex items-center justify-between gap-2">
             <span className="font-mono-code text-xs font-semibold text-[#F6CE82] bg-[#0E1622] border border-[#D8A856]/28 px-2.5 py-1 rounded-lg">
-              1 Celular · R{round.roundNumber}
+              1 Celular · R{round.votingRoundNumber}
             </span>
 
             <div className="flex items-center gap-2">
@@ -688,7 +796,11 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                 aria-label={isPaused ? 'Retomar timer' : 'Pausar timer'}
                 className="p-2 rounded-xl bg-[#0E1622] border border-[#56B8C9]/22 text-[#7BD3E2]"
               >
-                {isPaused ? <Play className="w-4 h-4 text-[#F6CE82]" /> : <Pause className="w-4 h-4" />}
+                {isPaused ? (
+                  <Play className="w-4 h-4 text-[#F6CE82]" />
+                ) : (
+                  <Pause className="w-4 h-4" />
+                )}
               </button>
             </div>
 
@@ -712,18 +824,31 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
 
         <main className="flex-1 px-4 py-4 space-y-4">
           {firstPlayer && (
-            <div className="rounded-xl bg-[#0E1622] border border-[#56B8C9]/20 px-4 py-2.5 flex items-center justify-between text-xs text-[#B5C6D6]">
+            <div className="rounded-xl bg-[#0E1622] border border-[#56B8C9]/20 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#B5C6D6]">
               <span className="inline-flex items-center gap-2">
                 <MessageSquare className="w-4 h-4 text-[#F6CE82]" />
                 Começa perguntando:{' '}
                 <strong className="text-white">{firstPlayer.name}</strong>
               </span>
-              <span>{players.length} agentes</span>
+              <span className="font-mono-code text-[11px] text-[#7BD3E2]">
+                {activePlayers.length} ativos
+                {eliminatedCount > 0 ? ` · ${eliminatedCount} eliminado${eliminatedCount === 1 ? '' : 's'}` : ''}
+              </span>
             </div>
           )}
 
-          {/* Tabletop End / Spy Guess Controls */}
+          {/* Tabletop Voting & Infiltrado Guess Controls */}
           <div className="deco-panel rounded-2xl p-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+            <button
+              id="btn-1phone-open-voting"
+              type="button"
+              onClick={() => handleOpenVoting(false)}
+              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#C89643] to-[#DFB262] text-[#080D14] text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:brightness-110 transition-all"
+            >
+              <Vote className="w-4 h-4" />
+              Iniciar Rodada de Votação
+            </button>
+
             <button
               id="btn-1phone-spy-guess"
               type="button"
@@ -735,27 +860,10 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
               }`}
             >
               <Crosshair className="w-3.5 h-3.5" />
-              {spyGuessActive ? 'Cancelar palpite do Espião' : 'Espião quer arriscar local'}
+              {spyGuessActive
+                ? 'Cancelar palpite do Infiltrado'
+                : 'Infiltrado quer arriscar local'}
             </button>
-
-            <div className="flex gap-2">
-              <button
-                id="btn-1phone-civilians-win"
-                type="button"
-                onClick={() => handleRevealEnd('civilians')}
-                className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-[#4B9B78] text-[#071018] text-xs font-bold hover:brightness-110"
-              >
-                Descobrimos o Espião
-              </button>
-              <button
-                id="btn-1phone-spy-wins"
-                type="button"
-                onClick={() => handleRevealEnd('spy')}
-                className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-[#C9433B] text-white text-xs font-bold hover:bg-[#D85048]"
-              >
-                Revelar Espião
-              </button>
-            </div>
           </div>
 
           {/* Shared 30 Locations Reference */}
@@ -773,7 +881,380 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
     );
   }
 
-  // 4. END OF ROUND REVEAL
+  // 4. VOTING ROUND SCREEN (1 CELULAR)
+  if (stage === 'voting' && round) {
+    const activePlayers = players.filter(
+      (p) => !round.eliminatedPlayerIds.includes(p.id)
+    );
+    const eliminatedPlayers = players.filter((p) =>
+      round.eliminatedPlayerIds.includes(p.id)
+    );
+    const outcome = round.lastVoteOutcome;
+    const totalTableVotes = Object.values(tableTally).reduce((acc, n) => acc + n, 0);
+    const maxVotes = activePlayers.length;
+    const nobodyCount = tableTally[VOTE_NOBODY_ID] ?? 0;
+
+    const adjustVote = (key: string, delta: number) => {
+      setTableTally((prev) => {
+        const current = prev[key] ?? 0;
+        if (delta > 0 && totalTableVotes >= maxVotes) return prev;
+        const nextVal = Math.max(0, current + delta);
+        return { ...prev, [key]: nextVal };
+      });
+    };
+
+    const currentSecretVoter = activePlayers[secretVoterIndex];
+
+    return (
+      <main className="min-h-[100dvh] flex flex-col px-4 py-5 sm:py-8 max-w-2xl mx-auto space-y-5">
+        <header className="flex items-center justify-between gap-2">
+          <span className="font-mono-code text-xs uppercase tracking-[0.2em] text-[#F6CE82]">
+            1 Celular · Votação R{round.votingRoundNumber}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setSpyGuessActive(true);
+              setStage('playing');
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#C9433B]/18 border border-[#C9433B]/45 text-[11px] font-semibold text-[#FF9B93] hover:bg-[#C9433B]/28"
+          >
+            <Crosshair className="w-3.5 h-3.5" />
+            Infiltrado arriscar local
+          </button>
+        </header>
+
+        {/* Voting Outcome View (Game Continues!) */}
+        {outcome ? (
+          <section className="deco-panel deco-corners rounded-2xl p-5 sm:p-6 space-y-5">
+            <div
+              className={`rounded-xl p-4 border ${
+                outcome.type === 'eliminated_civilian'
+                  ? 'bg-[#C9433B]/15 border-[#C9433B]/45'
+                  : 'bg-[#56B8C9]/12 border-[#56B8C9]/40'
+              }`}
+            >
+              <p className="font-mono-code text-[11px] font-bold uppercase tracking-[0.18em] text-[#F6CE82]">
+                Resultado da Votação · Rodada {round.votingRoundNumber}
+              </p>
+              <h1
+                id="local-vote-outcome-title"
+                className="font-display text-2xl font-bold text-white mt-1"
+              >
+                {outcome.type === 'eliminated_civilian'
+                  ? `${outcome.eliminatedPlayerName} saiu — era Civil!`
+                  : 'Ninguém foi eliminado!'}
+              </h1>
+              <p className="text-sm text-[#EDF2F4]/90 mt-1.5 leading-relaxed">
+                {outcome.summary}
+              </p>
+            </div>
+
+            {/* Tally Summary */}
+            <div className="space-y-2">
+              <p className="font-mono-code text-[10px] uppercase tracking-[0.18em] text-[#93A6B8]">
+                Apuração ({outcome.totalVotes} {outcome.totalVotes === 1 ? 'voto' : 'votos'})
+              </p>
+              <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#080D14] border border-[#56B8C9]/20 text-sm">
+                <span className="inline-flex items-center gap-2 text-[#D5E3EC] font-medium">
+                  <Ban className="w-4 h-4 text-[#7BD3E2]" />
+                  Votar em Ninguém
+                </span>
+                <span className="font-mono-code font-bold text-[#7BD3E2]">
+                  {outcome.nobodyVotes}
+                </span>
+              </div>
+
+              {players
+                .filter((p) => (outcome.tally[p.id] ?? 0) > 0)
+                .sort((a, b) => (outcome.tally[b.id] ?? 0) - (outcome.tally[a.id] ?? 0))
+                .map((p) => {
+                  const c = outcome.tally[p.id] ?? 0;
+                  const wasOut = outcome.eliminatedPlayerId === p.id;
+                  return (
+                    <div
+                      key={p.id}
+                      className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-sm ${
+                        wasOut
+                          ? 'bg-[#C9433B]/18 border-[#C9433B]/45 text-white'
+                          : 'bg-[#080D14] border-[#56B8C9]/14 text-[#EDF2F4]'
+                      }`}
+                    >
+                      <span className="font-medium">
+                        {p.name} {wasOut ? '(Saiu · Era Civil)' : ''}
+                      </span>
+                      <span className="font-mono-code font-bold text-[#FF9B93]">
+                        {c}
+                      </span>
+                    </div>
+                  );
+                })}
+            </div>
+
+            {activePlayers.length <= 2 && (
+              <p className="text-xs text-[#F6CE82] bg-[#D8A856]/10 border border-[#D8A856]/30 rounded-xl p-3 leading-relaxed">
+                Restam apenas 2 jogadores ativos. O jogo continua até o Infiltrado descobrir (ou errar) o local secreto!
+              </p>
+            )}
+
+            <button
+              id="btn-1phone-continue-round"
+              type="button"
+              onClick={handleContinueAfterVote}
+              className="w-full py-4 px-5 rounded-xl bg-gradient-to-r from-[#3899AB] to-[#56B8C9] text-[#071018] font-bold text-sm inline-flex items-center justify-center gap-2 hover:brightness-110 transition-all"
+            >
+              <span>
+                Continuar Jogo · Rodada {round.votingRoundNumber + 1} (
+                {formatTimer(durationSeconds)})
+              </span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </section>
+        ) : (
+          /* Active Voting UI */
+          <>
+            <section className="deco-panel deco-corners rounded-2xl p-5 space-y-3">
+              <div className="flex items-center gap-2">
+                <Vote className="w-5 h-5 text-[#F6CE82]" />
+                <h1 className="font-display text-2xl font-bold text-white">
+                  {votingTriggeredByTimer ? 'Tempo Esgotado! Votação' : 'Rodada de Votação'}
+                </h1>
+              </div>
+              <p className="text-xs sm:text-sm text-[#B5C6D6] leading-relaxed">
+                Uma pessoa só sai se for a <strong className="text-white">única mais votada</strong>. Se a maioria votar em <strong className="text-[#7BD3E2]">Ninguém</strong> (ou empatar), ninguém sai e começa uma nova rodada!
+              </p>
+
+              {/* Mode Switch: Open Table Tally vs Secret Pass-the-Phone */}
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#080D14] border border-[#56B8C9]/20 pt-1">
+                <button
+                  id="btn-vote-mode-table"
+                  type="button"
+                  onClick={() => setVoteMode('table')}
+                  className={`py-2 px-3 rounded-lg text-xs font-semibold transition-colors ${
+                    voteMode === 'table'
+                      ? 'bg-[#56B8C9] text-[#071018]'
+                      : 'text-[#93A6B8] hover:text-white'
+                  }`}
+                >
+                  Contagem na Mesa
+                </button>
+                <button
+                  id="btn-vote-mode-secret"
+                  type="button"
+                  onClick={() => {
+                    setVoteMode('secret');
+                    setSecretVotes({});
+                    setSecretVoterIndex(0);
+                    setSecretVoterReady(false);
+                  }}
+                  className={`py-2 px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                    voteMode === 'secret'
+                      ? 'bg-[#D8A856] text-[#080D14]'
+                      : 'text-[#93A6B8] hover:text-white'
+                  }`}
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  Voto Secreto
+                </button>
+              </div>
+            </section>
+
+            {voteMode === 'table' ? (
+              <section className="deco-panel rounded-2xl p-5 space-y-3">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-[#93A6B8]">
+                    Registre os votos de cada jogador ativo:
+                  </span>
+                  <span className="font-mono-code font-bold text-[#7BD3E2]">
+                    {totalTableVotes} / {maxVotes} votos
+                  </span>
+                </div>
+
+                {/* Votar em Ninguém Row */}
+                <div className="flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl bg-[#0E1926] border border-[#56B8C9]/35">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Ban className="w-4 h-4 text-[#7BD3E2] shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-white">Votar em Ninguém</p>
+                      <p className="text-[11px] text-[#93A6B8]">
+                        Pular eliminação nesta rodada
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      id="btn-local-nobody-minus"
+                      type="button"
+                      disabled={nobodyCount <= 0}
+                      onClick={() => adjustVote(VOTE_NOBODY_ID, -1)}
+                      aria-label="Remover voto em ninguém"
+                      className="w-8 h-8 rounded-lg bg-[#080D14] border border-[#56B8C9]/20 flex items-center justify-center text-white disabled:opacity-35"
+                    >
+                      <Minus className="w-3.5 h-3.5" />
+                    </button>
+                    <span
+                      id="local-nobody-count"
+                      className="font-mono-code text-base font-bold text-[#7BD3E2] w-6 text-center"
+                    >
+                      {nobodyCount}
+                    </span>
+                    <button
+                      id="btn-local-nobody-plus"
+                      type="button"
+                      disabled={totalTableVotes >= maxVotes}
+                      onClick={() => adjustVote(VOTE_NOBODY_ID, 1)}
+                      aria-label="Adicionar voto em ninguém"
+                      className="w-8 h-8 rounded-lg bg-[#56B8C9] text-[#071018] flex items-center justify-center font-bold disabled:opacity-35"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Active Players Rows */}
+                <div className="space-y-2">
+                  {activePlayers.map((p) => {
+                    const count = tableTally[p.id] ?? 0;
+                    return (
+                      <div
+                        key={p.id}
+                        className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-[#080D14]/85 border border-[#56B8C9]/16"
+                      >
+                        <span className="text-sm font-semibold text-white truncate">
+                          {p.name}
+                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            disabled={count <= 0}
+                            onClick={() => adjustVote(p.id, -1)}
+                            aria-label={`Remover voto de ${p.name}`}
+                            className="w-8 h-8 rounded-lg bg-[#0E1622] border border-[#56B8C9]/20 flex items-center justify-center text-white disabled:opacity-35"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <span className="font-mono-code text-base font-bold text-[#FF9B93] w-6 text-center">
+                            {count}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={totalTableVotes >= maxVotes}
+                            onClick={() => adjustVote(p.id, 1)}
+                            aria-label={`Adicionar voto em ${p.name}`}
+                            className="w-8 h-8 rounded-lg bg-[#C9433B] text-white flex items-center justify-center disabled:opacity-35"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {eliminatedPlayers.map((p) => (
+                    <div
+                      key={p.id}
+                      className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl bg-[#080D14]/35 border border-[#56B8C9]/10 text-[#93A6B8]/55"
+                    >
+                      <span className="inline-flex items-center gap-2 text-xs line-through truncate">
+                        <UserX className="w-3.5 h-3.5" />
+                        {p.name}
+                      </span>
+                      <span className="font-mono-code text-[10px] uppercase">
+                        Eliminado · Civil
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="pt-2 flex flex-col sm:flex-row gap-2">
+                  <button
+                    id="btn-1phone-tally-votes"
+                    type="button"
+                    onClick={handleTallyTableVotes}
+                    className="flex-1 py-3.5 px-4 rounded-xl bg-[#C9433B] text-white font-bold text-sm hover:bg-[#D85048] transition-colors"
+                  >
+                    Apurar Votação
+                  </button>
+                  {!votingTriggeredByTimer && (
+                    <button
+                      type="button"
+                      onClick={() => setStage('playing')}
+                      className="py-3.5 px-4 rounded-xl bg-[#142030] text-[#B5C6D6] hover:text-white text-xs font-semibold"
+                    >
+                      Voltar ao Timer
+                    </button>
+                  )}
+                </div>
+              </section>
+            ) : (
+              /* Secret Pass-the-Phone Voting Mode */
+              currentSecretVoter && (
+                <section className="deco-panel rounded-2xl p-5 space-y-4">
+                  <div className="text-center">
+                    <p className="font-mono-code text-[11px] uppercase tracking-[0.2em] text-[#F6CE82]">
+                      Voto Secreto · {secretVoterIndex + 1} de {activePlayers.length}
+                    </p>
+                    <h2 className="font-display text-2xl font-bold text-white mt-1">
+                      {secretVoterReady
+                        ? `Escolha de ${currentSecretVoter.name}`
+                        : `Passe o celular para ${currentSecretVoter.name}`}
+                    </h2>
+                  </div>
+
+                  {!secretVoterReady ? (
+                    <button
+                      id="btn-secret-voter-ready"
+                      type="button"
+                      onClick={() => setSecretVoterReady(true)}
+                      className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-[#3899AB] to-[#56B8C9] text-[#071018] font-bold text-sm"
+                    >
+                      Sou {currentSecretVoter.name} — Votar agora
+                    </button>
+                  ) : (
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleCastSecretVote(currentSecretVoter.id, VOTE_NOBODY_ID)
+                        }
+                        className="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-[#0E1926] border border-[#56B8C9]/40 text-left text-white hover:border-[#56B8C9]"
+                      >
+                        <Ban className="w-4 h-4 text-[#7BD3E2] shrink-0" />
+                        <div>
+                          <span className="text-sm font-bold block">Votar em Ninguém</span>
+                          <span className="text-[11px] text-[#93A6B8] block">
+                            Não eliminar ninguém nesta rodada
+                          </span>
+                        </div>
+                      </button>
+
+                      {activePlayers
+                        .filter((p) => p.id !== currentSecretVoter.id)
+                        .map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() =>
+                              handleCastSecretVote(currentSecretVoter.id, p.id)
+                            }
+                            className="w-full flex items-center justify-between px-4 py-3 rounded-xl bg-[#080D14] border border-[#56B8C9]/18 text-left text-sm font-semibold text-white hover:border-[#C9433B]"
+                          >
+                            <span>{p.name}</span>
+                            <span className="text-xs text-[#FF9B93]">Votar →</span>
+                          </button>
+                        ))}
+                    </div>
+                  )}
+                </section>
+              )
+            )}
+          </>
+        )}
+      </main>
+    );
+  }
+
+  // 5. END OF MATCH REVEAL
   if (stage === 'ended' && round) {
     const secretLoc = LOCATION_BY_ID[round.locationId];
     const spyPlayer = players.find((p) => p.id === round.spyId);
@@ -798,10 +1279,10 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
             </div>
             <div>
               <p className="font-mono-code text-[11px] uppercase tracking-[0.2em] text-white/80">
-                Dossiê Encerrado · 1 Celular
+                Partida Encerrada · 1 Celular
               </p>
               <h1 className="font-display text-2xl sm:text-3xl font-bold text-white mt-0.5">
-                {spyWon ? 'Vitória do Espião!' : 'Vitória dos Civis!'}
+                {spyWon ? 'Vitória do Infiltrado!' : 'Vitória dos Civis!'}
               </h1>
               <p className="text-sm text-[#EDF2F4] mt-1">{round.result?.reason}</p>
             </div>
@@ -832,7 +1313,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
               />
               <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0A0405] via-[#0A0405]/92 to-transparent p-3.5 pt-10">
                 <span className="font-mono-code text-[11px] font-bold uppercase tracking-wider text-[#FF9B93] block">
-                  O Espião era
+                  O Infiltrado era
                 </span>
                 <span className="font-display text-base font-bold text-white block truncate mt-0.5">
                   {spyPlayer?.name}
@@ -847,10 +1328,11 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
 
         <section className="deco-panel rounded-2xl p-5 space-y-2">
           <h2 className="font-display text-lg font-semibold text-white mb-2">
-            Papéis da Rodada
+            Papéis da Partida
           </h2>
           {players.map((p) => {
             const asgn = round.assignments[p.id];
+            const wasEliminated = round.eliminatedPlayerIds.includes(p.id);
             return (
               <div
                 key={p.id}
@@ -860,7 +1342,14 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                     : 'bg-[#080D14]/85 border-[#56B8C9]/14'
                 }`}
               >
-                <span className="text-sm font-semibold text-white">{p.name}</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold text-white">{p.name}</span>
+                  {wasEliminated && !asgn?.isSpy && (
+                    <span className="font-mono-code text-[10px] uppercase px-1.5 py-0.5 rounded bg-[#142030] text-[#93A6B8]">
+                      Eliminado
+                    </span>
+                  )}
+                </div>
                 <span
                   className={`text-xs font-medium ${
                     asgn?.isSpy ? 'text-[#FF9B93] font-bold' : 'text-[#B5C6D6]'
@@ -881,7 +1370,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
             className="px-6 py-3.5 rounded-xl bg-gradient-to-r from-[#3899AB] to-[#56B8C9] text-[#071018] font-bold text-sm inline-flex items-center justify-center gap-2"
           >
             <RotateCcw className="w-4 h-4" />
-            Nova Rodada (mesmos jogadores)
+            Nova Partida (mesmos jogadores)
           </button>
           <button
             type="button"

@@ -1,5 +1,5 @@
 import { ALL_LOCATION_IDS, LOCATION_BY_ID } from '../data/locations';
-import type { Player, RoleAssignment, RoomState } from '../types/game';
+import type { Player, RoleAssignment, RoomState, VoteOutcome } from '../types/game';
 
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -74,12 +74,15 @@ export function getOrCreatePlayerId(): string {
   return id;
 }
 
+export const VOTE_NOBODY_ID = '__nobody__';
+
 export function createInitialRoomState(code: string, hostId: string): RoomState {
   return {
     code,
     phase: 'lobby',
     hostId,
     roundNumber: 0,
+    votingRoundNumber: 1,
     durationSeconds: 420, // 7 minutos por padrão (faixa 5-8 min)
     startedAt: null,
     remainingSecondsAtPause: null,
@@ -88,6 +91,8 @@ export function createInitialRoomState(code: string, hostId: string): RoomState 
     firstPlayerId: null,
     assignments: {},
     votes: {},
+    eliminatedPlayerIds: [],
+    lastVoteOutcome: null,
     enabledLocationIds: [...ALL_LOCATION_IDS],
     bots: [],
     result: null,
@@ -130,7 +135,7 @@ export function startNewRound(state: RoomState, players: Player[]): RoomState {
         playerId: player.id,
         isSpy: true,
         locationId: null,
-        role: 'Espião Infiltrado',
+        role: 'Infiltrado',
         roleDescription:
           'Você não sabe o local. Ouça as perguntas, disfarce suas respostas e descubra onde todos estão.',
       };
@@ -151,6 +156,7 @@ export function startNewRound(state: RoomState, players: Player[]): RoomState {
     ...state,
     phase: 'playing',
     roundNumber: state.roundNumber + 1,
+    votingRoundNumber: 1,
     startedAt: Date.now(),
     remainingSecondsAtPause: null,
     locationId: location.id,
@@ -158,9 +164,149 @@ export function startNewRound(state: RoomState, players: Player[]): RoomState {
     firstPlayerId: firstPlayer.id,
     assignments,
     votes: {},
+    eliminatedPlayerIds: [],
+    lastVoteOutcome: null,
     result: null,
     updatedAt: Date.now(),
   };
+}
+
+/**
+ * Evaluates a voting round using Infiltrado rules:
+ * - "Votar em ninguém" (VOTE_NOBODY_ID) competes directly in the tally.
+ * - A player is ONLY eliminated if they have strictly more votes than EVERY other
+ *   player AND strictly more votes than "Ninguém".
+ * - If "Ninguém" gets more votes than (or ties with) the top player, or if two
+ *   players tie for most voted, nobody is eliminated and the game continues.
+ */
+export function evaluateVoteTally(
+  tally: Record<string, number>,
+  activePlayers: Array<{ id: string; name: string }>,
+  spyId: string | null
+): VoteOutcome {
+  const activeIds = new Set(activePlayers.map((p) => p.id));
+  const cleanTally: Record<string, number> = {};
+  let totalVotes = 0;
+
+  const nobodyVotes = Math.max(0, Math.floor(tally[VOTE_NOBODY_ID] ?? 0));
+  if (nobodyVotes > 0) {
+    cleanTally[VOTE_NOBODY_ID] = nobodyVotes;
+    totalVotes += nobodyVotes;
+  }
+
+  const candidateCounts: Array<{ id: string; name: string; count: number }> = [];
+  for (const p of activePlayers) {
+    if (!activeIds.has(p.id)) continue;
+    const c = Math.max(0, Math.floor(tally[p.id] ?? 0));
+    if (c > 0) {
+      cleanTally[p.id] = c;
+      totalVotes += c;
+      candidateCounts.push({ id: p.id, name: p.name, count: c });
+    }
+  }
+
+  candidateCounts.sort((a, b) => b.count - a.count);
+  const top = candidateCounts[0];
+  const second = candidateCounts[1];
+  const topPlayerVotes = top?.count ?? 0;
+
+  if (totalVotes === 0) {
+    return {
+      type: 'no_votes',
+      nobodyVotes: 0,
+      topPlayerVotes: 0,
+      totalVotes: 0,
+      tally: cleanTally,
+      summary: 'Nenhum voto registrado. Ninguém foi eliminado e a partida continua!',
+      talliedAt: Date.now(),
+    };
+  }
+
+  if (topPlayerVotes === 0) {
+    return {
+      type: 'nobody_won',
+      nobodyVotes,
+      topPlayerVotes: 0,
+      totalVotes,
+      tally: cleanTally,
+      summary: `Todos votaram em Ninguém (${nobodyVotes} ${nobodyVotes === 1 ? 'voto' : 'votos'}). Ninguém saiu e o jogo continua!`,
+      talliedAt: Date.now(),
+    };
+  }
+
+  // If "Ninguém" has strictly more votes than — or ties with — the most voted player, nobody leaves
+  if (nobodyVotes >= topPlayerVotes) {
+    const summary =
+      nobodyVotes > topPlayerVotes
+        ? `A maioria votou em Ninguém (${nobodyVotes} vs ${topPlayerVotes} em ${top.name}). ${top.name} não sai e o jogo continua!`
+        : `Empate entre Ninguém (${nobodyVotes}) e ${top.name} (${topPlayerVotes}). Ninguém foi eliminado e o jogo continua!`;
+    return {
+      type: 'nobody_won',
+      nobodyVotes,
+      topPlayerVotes,
+      totalVotes,
+      tally: cleanTally,
+      summary,
+      talliedAt: Date.now(),
+    };
+  }
+
+  // If two or more players tie at the top, nobody is uniquely the most voted
+  if (second && second.count === topPlayerVotes) {
+    return {
+      type: 'tie',
+      nobodyVotes,
+      topPlayerVotes,
+      totalVotes,
+      tally: cleanTally,
+      summary: `Empate entre ${top.name} e ${second.name} (${topPlayerVotes} ${topPlayerVotes === 1 ? 'voto' : 'votos'} cada). Ninguém saiu e o jogo continua!`,
+      talliedAt: Date.now(),
+    };
+  }
+
+  // Strictly most voted player leaves!
+  const isSpy = top.id === spyId;
+  if (isSpy) {
+    return {
+      type: 'eliminated_spy',
+      eliminatedPlayerId: top.id,
+      eliminatedPlayerName: top.name,
+      nobodyVotes,
+      topPlayerVotes,
+      totalVotes,
+      tally: cleanTally,
+      summary: `${top.name} foi o(a) mais votado(a) (${topPlayerVotes} ${topPlayerVotes === 1 ? 'voto' : 'votos'}) e era o Infiltrado! Os Civis venceram!`,
+      talliedAt: Date.now(),
+    };
+  }
+
+  return {
+    type: 'eliminated_civilian',
+    eliminatedPlayerId: top.id,
+    eliminatedPlayerName: top.name,
+    nobodyVotes,
+    topPlayerVotes,
+    totalVotes,
+    tally: cleanTally,
+    summary: `${top.name} foi o(a) mais votado(a) (${topPlayerVotes} ${topPlayerVotes === 1 ? 'voto' : 'votos'}) e saiu da partida — mas era Civil inocente! O Infiltrado ainda está solto.`,
+    talliedAt: Date.now(),
+  };
+}
+
+export function evaluateVotesMap(
+  votes: Record<string, string>,
+  activePlayers: Array<{ id: string; name: string }>,
+  spyId: string | null
+): VoteOutcome {
+  const activeIds = new Set(activePlayers.map((p) => p.id));
+  const tally: Record<string, number> = {};
+  for (const [voterId, targetId] of Object.entries(votes)) {
+    if (!activeIds.has(voterId)) continue;
+    if (targetId === VOTE_NOBODY_ID || activeIds.has(targetId)) {
+      tally[targetId] = (tally[targetId] ?? 0) + 1;
+    }
+  }
+  return evaluateVoteTally(tally, activePlayers, spyId);
 }
 
 export function getRemainingSeconds(state: RoomState, now = Date.now()): number {

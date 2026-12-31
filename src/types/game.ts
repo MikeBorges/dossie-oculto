@@ -38,6 +38,18 @@ export interface RoleAssignment {
   roleDescription: string;
 }
 
+export interface VoteOutcome {
+  type: 'eliminated_civilian' | 'eliminated_spy' | 'nobody_won' | 'tie' | 'no_votes';
+  eliminatedPlayerId?: string;
+  eliminatedPlayerName?: string;
+  nobodyVotes: number;
+  topPlayerVotes: number;
+  totalVotes: number;
+  tally: Record<string, number>;
+  summary: string;
+  talliedAt: number;
+}
+
 export interface RoundResult {
   winner: 'civilians' | 'spy';
   reason: string;
@@ -51,6 +63,7 @@ export interface RoomState {
   phase: GamePhase;
   hostId: string;
   roundNumber: number;
+  votingRoundNumber: number;
   durationSeconds: number;
   startedAt: number | null;
   remainingSecondsAtPause: number | null;
@@ -59,6 +72,8 @@ export interface RoomState {
   firstPlayerId: string | null;
   assignments: Record<string, RoleAssignment>;
   votes: Record<string, string>;
+  eliminatedPlayerIds: string[];
+  lastVoteOutcome: VoteOutcome | null;
   enabledLocationIds: string[];
   bots: Player[];
   result: RoundResult | null;

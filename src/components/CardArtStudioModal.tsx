@@ -36,9 +36,9 @@ interface CardSlotItem {
 const ALL_SLOTS: CardSlotItem[] = [
   {
     id: SPY_CARD_ID,
-    label: 'Carta do Espião',
-    code: 'ESP',
-    subtitle: 'Mostrada apenas ao espião infiltrado',
+    label: 'Carta do Infiltrado',
+    code: 'INF',
+    subtitle: 'Mostrada apenas ao infiltrado',
   },
   {
     id: CARD_BACK_ID,
@@ -126,7 +126,7 @@ export const CardArtStudioModal: React.FC<CardArtStudioModalProps> = ({
       );
     } else {
       setStatusMessage(
-        'Nome não reconhecido automaticamente. Arraste o arquivo diretamente sobre o card 2:3 desejado abaixo ou renomeie como "01_museu.png", "espiao.png".'
+        'Nome não reconhecido automaticamente. Arraste o arquivo diretamente sobre o card 2:3 desejado abaixo ou renomeie como "01_museu.png", "infiltrado.png".'
       );
     }
   };
@@ -176,7 +176,7 @@ export const CardArtStudioModal: React.FC<CardArtStudioModalProps> = ({
               </h2>
             </div>
             <p className="text-xs text-[#93A6B8] mt-0.5">
-              Arraste suas artes verticais 2:3 em lote ou solte diretamente sobre qualquer um dos 30 cenários, Espião ou Verso.
+              Arraste suas artes verticais 2:3 em lote ou solte diretamente sobre qualquer um dos 30 cenários, Infiltrado ou Verso.
             </p>
           </div>
           <button
@@ -249,7 +249,7 @@ export const CardArtStudioModal: React.FC<CardArtStudioModalProps> = ({
               Arraste várias artes 2:3 aqui ou clique para selecionar
             </p>
             <p className="text-xs text-[#93A6B8] mt-1 max-w-xl mx-auto">
-              Auto-detecção por nome ou número (ex.: <code className="font-mono-code text-[#7BD3E2]">01_museu.png</code>, <code className="font-mono-code text-[#7BD3E2]">espiao.jpg</code>, <code className="font-mono-code text-[#7BD3E2]">21_cruzeiro.webp</code>). Ou solte qualquer imagem diretamente sobre o card abaixo.
+              Auto-detecção por nome ou número (ex.: <code className="font-mono-code text-[#7BD3E2]">01_museu.png</code>, <code className="font-mono-code text-[#7BD3E2]">infiltrado.jpg</code>, <code className="font-mono-code text-[#7BD3E2]">21_cruzeiro.webp</code>). Ou solte qualquer imagem diretamente sobre o card abaixo.
             </p>
           </div>
 
@@ -266,7 +266,7 @@ export const CardArtStudioModal: React.FC<CardArtStudioModalProps> = ({
               type="search"
               value={filterText}
               onChange={(e) => setFilterText(e.target.value)}
-              placeholder="Filtrar entre os 30 locais, Espião ou Verso..."
+              placeholder="Filtrar entre os 30 locais, Infiltrado ou Verso..."
               className="w-full sm:w-72 rounded-xl bg-[#080D14] border border-[#56B8C9]/20 px-3.5 py-2 text-sm text-[#EDF2F4] placeholder:text-[#93A6B8]/45 focus:outline-none focus:border-[#56B8C9]"
             />
 

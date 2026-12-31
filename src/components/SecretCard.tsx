@@ -132,7 +132,7 @@ export const SecretCard: React.FC<SecretCardProps> = ({
                       Você é o
                     </p>
                     <h3 className="font-display text-2xl sm:text-[26px] font-bold text-white tracking-tight leading-tight mt-0.5">
-                      Espião
+                      Infiltrado
                     </h3>
                     <p className="text-[13px] font-medium text-[#F5E8E7] leading-snug mt-2">
                       {assignment.roleDescription}

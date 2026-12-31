@@ -103,7 +103,7 @@ export const LocationsPanel: React.FC<LocationsPanelProps> = ({
             <p className="text-[11px] text-[#C7B7B5]">
               {guessMode
                 ? 'Acertou: você vence na hora. Errou: civis vencem.'
-                : 'Como Espião, você pode arriscar 1 palpite para vencer imediatamente.'}
+                : 'Como Infiltrado, você pode arriscar 1 palpite para vencer imediatamente.'}
             </p>
           </div>
           <button
@@ -309,13 +309,13 @@ export const LocationsPanel: React.FC<LocationsPanelProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <p className="font-mono-code text-[10px] uppercase tracking-[0.2em] text-[#EB7B73]">
-              Palpite Definitivo do Espião
+              Palpite Definitivo do Infiltrado
             </p>
             <h3 className="font-display text-xl font-bold text-[#EDF2F4] mt-1">
               {confirmGuessLoc.name}?
             </h3>
             <p className="text-xs text-[#93A6B8] mt-2 leading-relaxed">
-              A rodada será encerrada imediatamente para todos os jogadores. Se este for o local secreto, o Espião vence. Caso contrário, os Civis vencem.
+              A partida será encerrada imediatamente para todos os jogadores. Se este for o local secreto, o Infiltrado vence. Caso contrário, os Civis vencem.
             </p>
 
             <div className="flex items-center justify-end gap-2.5 mt-5">

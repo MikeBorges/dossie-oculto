@@ -48,7 +48,7 @@ export const LocationPosterArt: React.FC<LocationPosterArtProps> = ({
       <div className={`relative w-full h-full overflow-hidden bg-[#171412] ${className}`}>
         <img
           src={src}
-          alt="Carta do Espião"
+          alt="Carta do Infiltrado"
           className="w-full h-full object-cover select-none pointer-events-none"
           draggable={false}
         />

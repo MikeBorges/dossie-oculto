@@ -157,14 +157,15 @@ function normalizeText(value: string): string {
 }
 
 /**
- * Matches a dragged filename (e.g. "01_museu.png", "espiao.webp", "navio-cruzeiro.jpg")
- * to one of the 21 scenarios, the Spy card, or the Card Back.
+ * Matches a dragged filename (e.g. "01_museu.png", "infiltrado.webp", "navio-cruzeiro.jpg")
+ * to one of the 30 scenarios, the Infiltrado card, or the Card Back.
  */
 export function matchFilenameToCardId(fileName: string): string | null {
   const base = fileName.replace(/\.[^.]+$/, '');
   const norm = normalizeText(base);
 
   if (
+    norm.includes('infiltrado') ||
     norm.includes('espiao') ||
     norm.includes('spy') ||
     norm === '0' ||
