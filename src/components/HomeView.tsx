@@ -4,7 +4,7 @@ import {
   Plus,
   Image as ImageIcon,
   Database,
-  HelpCircle,
+  BookOpen,
   ChevronDown,
   ChevronUp,
   Smartphone,
@@ -233,35 +233,109 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           </div>
 
-          {/* Collapsible Rules */}
-          <div className="rounded-xl bg-[#0E1622]/75 border border-[#56B8C9]/15">
+          {/* Collapsible Complete Game Manual */}
+          <div className="rounded-xl bg-[#0E1622]/85 border border-[#56B8C9]/20 overflow-hidden">
             <button
               id="btn-toggle-rules"
               type="button"
               onClick={() => setShowRules((v) => !v)}
-              className="w-full px-4 py-3 flex items-center justify-between text-left text-xs font-medium text-[#93A6B8] hover:text-[#EDF2F4]"
+              className="w-full px-4 py-3.5 flex items-center justify-between text-left text-xs sm:text-sm font-semibold text-[#EDF2F4] hover:bg-[#142030]/60 transition-colors"
             >
               <span className="inline-flex items-center gap-2">
-                <HelpCircle className="w-4 h-4 text-[#56B8C9]" />
-                Como funciona uma rodada?
+                <BookOpen className="w-4 h-4 text-[#D8A856]" />
+                Manual do Jogo &amp; Regras
               </span>
               {showRules ? (
-                <ChevronUp className="w-4 h-4" />
+                <ChevronUp className="w-4 h-4 text-[#7BD3E2]" />
               ) : (
-                <ChevronDown className="w-4 h-4" />
+                <ChevronDown className="w-4 h-4 text-[#7BD3E2]" />
               )}
             </button>
             {showRules && (
-              <div className="px-4 pb-4 pt-2 text-xs text-[#93A6B8] space-y-2 leading-relaxed border-t border-[#56B8C9]/12">
-                <p>
-                  <strong className="text-[#EDF2F4]">1. Papéis Secretos:</strong> Um jogador recebe a carta de <span className="text-[#EB7B73] font-semibold">Infiltrado</span>. Os demais recebem o mesmo local (entre 30 cenários) e uma função descrita.
+              <div className="px-4 pb-5 pt-3.5 text-xs text-[#B5C6D6] space-y-4 leading-relaxed border-t border-[#56B8C9]/16">
+                <p className="text-[#EDF2F4]">
+                  <strong className="text-[#F6CE82]">Infiltrado</strong> é um jogo de dedução social para <strong className="text-white">3 a 10 jogadores</strong>: todo mundo está no mesmo lugar secreto, menos uma pessoa tentando se passar por alguém dali.
                 </p>
-                <p>
-                  <strong className="text-[#EDF2F4]">2. Tempo &amp; Votação:</strong> Quando o cronômetro zera, abre uma rodada de votação (com opção de votar em ninguém). Uma pessoa só sai se for a mais votada — se a maioria votar em ninguém, ninguém sai e começa uma nova rodada!
-                </p>
-                <p>
-                  <strong className="text-[#EDF2F4]">3. Vitória:</strong> O jogo só termina quando os Civis eliminam o Infiltrado na votação ou quando o Infiltrado descobre (ou erra) o local secreto.
-                </p>
+
+                <div className="space-y-1.5">
+                  <h3 className="font-mono-code text-[11px] font-bold uppercase tracking-[0.16em] text-[#7BD3E2]">
+                    1. Os Papéis
+                  </h3>
+                  <ul className="space-y-1 pl-3.5 list-disc marker:text-[#56B8C9]">
+                    <li>
+                      <strong className="text-white">Civis (a maioria):</strong> todos recebem o <strong className="text-white">mesmo Local Secreto</strong> (entre 30 cenários) e uma <strong className="text-white">Função</strong> específica daquele lugar.
+                    </li>
+                    <li>
+                      <strong className="text-[#FF9B93]">Infiltrado (1 jogador):</strong> não sabe qual é o local secreto e precisa descobrir sem ser desmascarado.
+                    </li>
+                  </ul>
+                </div>
+
+                <div className="space-y-1.5">
+                  <h3 className="font-mono-code text-[11px] font-bold uppercase tracking-[0.16em] text-[#7BD3E2]">
+                    2. Rodada de Perguntas
+                  </h3>
+                  <ul className="space-y-1 pl-3.5 list-disc marker:text-[#56B8C9]">
+                    <li>
+                      O jogo sorteia quem começa perguntando e inicia o cronômetro (<strong className="text-white">5 a 8 minutos</strong>).
+                    </li>
+                    <li>
+                      Um jogador faz uma pergunta sobre o lugar para outro (ex.: <em>“Você trabalha aqui ou está visitando?”</em>). Quem responde faz a próxima pergunta para outra pessoa.
+                    </li>
+                    <li>
+                      <strong className="text-white">Dica:</strong> Civis devem provar que conhecem o lugar sem entregar o local de bandeja. O Infiltrado deve blefar e acompanhar a aba <strong className="text-white">Locais</strong> para deduzir o cenário.
+                    </li>
+                  </ul>
+                </div>
+
+                <div className="space-y-1.5">
+                  <h3 className="font-mono-code text-[11px] font-bold uppercase tracking-[0.16em] text-[#7BD3E2]">
+                    3. Rodada de Votação
+                  </h3>
+                  <ul className="space-y-1 pl-3.5 list-disc marker:text-[#56B8C9]">
+                    <li>
+                      Quando o tempo chega a <strong className="text-white">00:00</strong> (ou ao abrir votação antes), o jogo <strong className="text-white">não acaba</strong> — abre uma rodada de votação.
+                    </li>
+                    <li>
+                      Cada jogador ativo vota em um suspeito ou clica em <strong className="text-[#7BD3E2]">Votar em Ninguém</strong>.
+                    </li>
+                    <li>
+                      Uma pessoa <strong className="text-white">só sai</strong> se for a <strong className="text-white">única mais votada</strong> (tendo mais votos que qualquer outro jogador e mais votos que Ninguém).
+                    </li>
+                    <li>
+                      Se a <strong className="text-white">maioria votar em Ninguém</strong> (mesmo que uma minoria vote em alguém específico) ou houver <strong className="text-white">empate</strong>, ninguém sai e começa uma nova rodada com o tempo reiniciado.
+                    </li>
+                    <li>
+                      Se um <strong className="text-white">Civil inocente</strong> for o mais votado, ele sai da partida (não vota mais) e o jogo continua em uma nova rodada!
+                    </li>
+                  </ul>
+                </div>
+
+                <div className="space-y-1.5">
+                  <h3 className="font-mono-code text-[11px] font-bold uppercase tracking-[0.16em] text-[#7BD3E2]">
+                    4. Como o Jogo Termina
+                  </h3>
+                  <ul className="space-y-1 pl-3.5 list-disc marker:text-[#56B8C9]">
+                    <li>
+                      <strong className="text-[#6FD3A6]">Vitória dos Civis:</strong> quando eliminam o Infiltrado na votação <strong className="text-white">ou</strong> quando o Infiltrado arrisca um local e erra.
+                    </li>
+                    <li>
+                      <strong className="text-[#FF9B93]">Vitória do Infiltrado:</strong> a qualquer momento (nas perguntas ou na votação), o Infiltrado pode arriscar o local secreto na aba Locais — se acertar, vence imediatamente!
+                    </li>
+                  </ul>
+                </div>
+
+                <div className="space-y-1.5 pt-2 border-t border-[#56B8C9]/14">
+                  <h3 className="font-mono-code text-[11px] font-bold uppercase tracking-[0.16em] text-[#F6CE82]">
+                    Modos de Jogo
+                  </h3>
+                  <p>
+                    <strong className="text-white">Online:</strong> crie uma sala, envie o link em <em>Convidar Amigos</em> e cada um vê a carta no próprio celular.
+                  </p>
+                  <p>
+                    <strong className="text-white">1 Celular (Passa o Celular):</strong> cadastre os nomes no mesmo aparelho, veja as cartas passando o celular e vote na mesa ou em modo secreto.
+                  </p>
+                </div>
               </div>
             )}
           </div>
