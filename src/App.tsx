@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CARD_BACK_ID, LOCATION_BY_ID, SPY_CARD_ID } from './data/locations';
+import {
+  CARD_BACK_ID,
+  LOCATION_BY_ID,
+  PRINCIPAL_LOCATION_IDS,
+  SPY_CARD_ID,
+} from './data/locations';
 import { loadAllCardArt } from './lib/artStorage';
 import {
   createBotPlayer,
@@ -413,7 +418,10 @@ export function App() {
 
   const handleToggleLocation = (locationId: string) => {
     if (!roomState || roomState.hostId !== playerId) return;
-    const set = new Set(roomState.enabledLocationIds);
+    if (!PRINCIPAL_LOCATION_IDS.includes(locationId)) return;
+    const set = new Set(
+      roomState.enabledLocationIds.filter((id) => PRINCIPAL_LOCATION_IDS.includes(id))
+    );
     if (set.has(locationId)) {
       if (set.size <= 1) return; // Always keep at least 1 location
       set.delete(locationId);
@@ -428,10 +436,12 @@ export function App() {
   };
 
   const handleSelectLocations = (locationIds: string[]) => {
-    if (!roomState || roomState.hostId !== playerId || locationIds.length === 0) return;
+    if (!roomState || roomState.hostId !== playerId) return;
+    const allowed = locationIds.filter((id) => PRINCIPAL_LOCATION_IDS.includes(id));
+    if (allowed.length === 0) return;
     broadcastState({
       ...roomState,
-      enabledLocationIds: [...locationIds],
+      enabledLocationIds: allowed,
       updatedAt: Date.now(),
     });
   };
@@ -612,6 +622,7 @@ export function App() {
           roomState={roomState}
           players={allPlayers}
           currentPlayerId={playerId}
+          customArtUrls={mergedArtUrls}
           connectionStatus={connectionStatus}
           connectionDetail={connectionDetail}
           transportMode={transportMode}

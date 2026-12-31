@@ -139,6 +139,7 @@ export interface Translations {
     title: string;
     locationsCount: (n: number) => string;
     subtitle: (main: number, extra: number, roles: number) => string;
+    subtitleMainOnly: (main: number, roles: number) => string;
     closeAria: string;
     searchPlaceholder: string;
     filterAll: (n: number) => string;
@@ -155,6 +156,9 @@ export interface Translations {
     packExpansion: string;
     rolesOfLocation: (n: number) => string;
     secretRole: string;
+    futureMapsTitle: string;
+    futureMapsDesc: string;
+    futureMapsBadge: string;
   };
 
   // LobbyView
@@ -182,6 +186,13 @@ export interface Translations {
     roundConfig: string;
     roundTimer: string;
     activeScenarios: (active: number, total: number) => string;
+    mapsSectionTitle: string;
+    adminSelectHint: string;
+    viewerMapsHint: string;
+    selectAllMaps: (n: number) => string;
+    mapActiveBadge: string;
+    mapOffBadge: string;
+    inspectRolesAria: (name: string) => string;
     packAll: (n: number) => string;
     packMain: (n: number) => string;
     packExpansion: (n: number) => string;
@@ -404,7 +415,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       Aventura: 'Aventura',
     },
     home: {
-      eyebrow: 'Dedução Social · 30 Cenários · 240 Papéis',
+      eyebrow: 'Dedução Social · 21 Mapas · 168 Papéis',
       subtitleBefore:
         'Um jogo multiplayer de investigação e dedução social. Todos conhecem o local secreto e sua função — exceto o ',
       subtitleAfter: '.',
@@ -425,7 +436,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       manualSec1Title: '1. Os Papéis',
       manualSec1CiviliansLabel: 'Civis (a maioria):',
       manualSec1CiviliansBody:
-        ' todos recebem o mesmo Local Secreto (entre 30 cenários) e uma Função específica daquele lugar.',
+        ' todos recebem o mesmo Local Secreto (entre 21 mapas principais) e uma Função específica daquele lugar.',
       manualSec1InfLabel: 'Infiltrado (1 jogador):',
       manualSec1InfBody:
         ' não sabe qual é o local secreto e precisa descobrir sem ser desmascarado.',
@@ -483,10 +494,10 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         ' cadastre os nomes no mesmo aparelho, veja as cartas passando o celular e vote na mesa ou em modo secreto.',
       installButton: 'Deixar na Tela Principal (iOS / Android)',
       installButtonBadge: 'Ver 2 formas',
-      deckFanTooltip: 'Ver os 30 locais e cartas do baralho',
-      deckFanBadge: '30 Locais · 240 Papéis',
+      deckFanTooltip: 'Ver os 21 mapas principais e cartas do baralho',
+      deckFanBadge: '21 Mapas · 168 Papéis',
       deckFanCta: 'Ver baralho completo →',
-      footerLeft: '30 locais ilustrados · 240 papéis · Otimizado para celular',
+      footerLeft: '21 mapas principais · 168 papéis · Mais mapas em breve',
       footerRight: 'Salas Online · 1 Celular',
     },
     install: {
@@ -528,11 +539,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     },
     deck: {
       title: 'Baralho do Jogo',
-      locationsCount: (n) => `${n} Locais`,
+      locationsCount: (n) => `${n} Mapas`,
       subtitle: (main, extra, roles) =>
         `${main} cenários principais + ${extra} cenários extras · ${roles} papéis. Toque em uma carta para ver os papéis.`,
+      subtitleMainOnly: (main, roles) =>
+        `${main} mapas principais liberados · ${roles} papéis. Toque em uma carta para ver os papéis.`,
       closeAria: 'Fechar baralho',
-      searchPlaceholder: 'Buscar local ou função...',
+      searchPlaceholder: 'Buscar mapa ou função...',
       filterAll: (n) => `Todos (${n})`,
       filterMain: (n) => `Principais (${n})`,
       filterExpansion: (n) => `Expansão (${n})`,
@@ -540,13 +553,17 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       hiddenRole: 'Papel Oculto',
       hiddenFace: 'Face Oculta',
       cardBack: 'Verso da Carta',
-      availableLocations: (shown, total) => `Locais Disponíveis (${shown} de ${total})`,
-      noResults: (q) => `Nenhum local encontrado para "${q}".`,
+      availableLocations: (shown, total) => `Mapas Liberados (${shown} de ${total})`,
+      noResults: (q) => `Nenhum mapa encontrado para "${q}".`,
       rolesCount: (n) => `${n} papéis`,
       packMain: 'Principal',
       packExpansion: 'Expansão',
       rolesOfLocation: (n) => `${n} Papéis deste Local`,
       secretRole: 'Papel Secreto',
+      futureMapsTitle: 'Mais mapas chegarão em atualizações futuras!',
+      futureMapsDesc:
+        'No momento estão liberados apenas os 21 mapas principais. Novos mapas extras serão adicionados em breve em uma próxima atualização.',
+      futureMapsBadge: 'Em breve · Atualização futura',
     },
     lobby: {
       leave: 'Sair',
@@ -566,12 +583,21 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       playersTitle: (n) => `Jogadores (${n}/10)`,
       addTestBot: 'Bot teste',
       you: 'você',
-      host: 'Anfitrião',
+      host: 'Administrador',
       testBot: 'Bot de teste',
       removeAria: (name) => `Remover ${name}`,
-      roundConfig: 'Configuração da Rodada',
+      roundConfig: 'Mapas da Partida',
       roundTimer: 'Timer da Rodada',
-      activeScenarios: (active, total) => `Cenários Ativos (${active} de ${total})`,
+      activeScenarios: (active, total) => `${active} de ${total} mapas ativos`,
+      mapsSectionTitle: 'Mapas da Sala',
+      adminSelectHint:
+        'Você é o administrador: clique nos mapas abaixo para escolher quais podem cair na partida.',
+      viewerMapsHint:
+        'Veja os mapas selecionados para esta partida. Somente o administrador pode alterar a seleção.',
+      selectAllMaps: (n) => `Selecionar todos (${n})`,
+      mapActiveBadge: 'Ativo',
+      mapOffBadge: 'Fora',
+      inspectRolesAria: (name) => `Ver papéis de ${name}`,
       packAll: (n) => `Todos (${n})`,
       packMain: (n) => `${n} Principais`,
       packExpansion: (n) => `+${n} Expansão`,
@@ -584,8 +610,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       minPlayersBold: '3 jogadores',
       minPlayersAfter:
         ' para sortear o Infiltrado. Convide amigos ou adicione agentes de teste ao lado.',
-      waitingHost: 'Aguardando o anfitrião',
-      waitingHostDesc: 'Assim que o anfitrião iniciar, sua carta secreta 2:3 aparecerá aqui.',
+      waitingHost: 'Aguardando o administrador',
+      waitingHostDesc: 'Assim que o administrador iniciar, sua carta secreta 2:3 aparecerá aqui.',
     },
     card: {
       hideAria: 'Ocultar carta secreta',
@@ -801,7 +827,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       Aventura: 'Adventure',
     },
     home: {
-      eyebrow: 'Social Deduction · 30 Locations · 240 Roles',
+      eyebrow: 'Social Deduction · 21 Maps · 168 Roles',
       subtitleBefore:
         'A multiplayer social deduction and investigation game. Everyone knows the secret location and their role — except the ',
       subtitleAfter: '.',
@@ -822,7 +848,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       manualSec1Title: '1. The Roles',
       manualSec1CiviliansLabel: 'Civilians (the majority):',
       manualSec1CiviliansBody:
-        ' everyone gets the same Secret Location (out of 30 scenarios) and a specific Role there.',
+        ' everyone gets the same Secret Location (out of 21 main maps) and a specific Role there.',
       manualSec1InfLabel: 'Infiltrator (1 player):',
       manualSec1InfBody:
         ' does not know the secret location and must deduce it without getting caught.',
@@ -879,10 +905,10 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         ' add names on one device, pass the phone to peek at cards, and vote openly or secretly.',
       installButton: 'Add to Home Screen (iOS / Android)',
       installButtonBadge: 'See 2 ways',
-      deckFanTooltip: 'Browse all 30 locations and deck cards',
-      deckFanBadge: '30 Locations · 240 Roles',
+      deckFanTooltip: 'Browse all 21 main maps and deck cards',
+      deckFanBadge: '21 Maps · 168 Roles',
       deckFanCta: 'Browse full deck →',
-      footerLeft: '30 illustrated locations · 240 roles · Mobile-ready',
+      footerLeft: '21 main maps · 168 roles · More maps coming soon',
       footerRight: 'Online Rooms · 1 Phone',
     },
     install: {
@@ -924,11 +950,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     },
     deck: {
       title: 'Game Deck',
-      locationsCount: (n) => `${n} Locations`,
+      locationsCount: (n) => `${n} Maps`,
       subtitle: (main, extra, roles) =>
         `${main} main scenarios + ${extra} bonus scenarios · ${roles} roles. Tap any card to inspect its roles.`,
+      subtitleMainOnly: (main, roles) =>
+        `${main} unlocked main maps · ${roles} roles. Tap any card to inspect its roles.`,
       closeAria: 'Close deck',
-      searchPlaceholder: 'Search location or role...',
+      searchPlaceholder: 'Search map or role...',
       filterAll: (n) => `All (${n})`,
       filterMain: (n) => `Main (${n})`,
       filterExpansion: (n) => `Expansion (${n})`,
@@ -936,13 +964,17 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       hiddenRole: 'Hidden Role',
       hiddenFace: 'Hidden Face',
       cardBack: 'Card Back',
-      availableLocations: (shown, total) => `Available Locations (${shown} of ${total})`,
-      noResults: (q) => `No location found for "${q}".`,
+      availableLocations: (shown, total) => `Unlocked Maps (${shown} of ${total})`,
+      noResults: (q) => `No map found for "${q}".`,
       rolesCount: (n) => `${n} roles`,
       packMain: 'Main',
       packExpansion: 'Expansion',
       rolesOfLocation: (n) => `${n} Roles at this Location`,
       secretRole: 'Secret Role',
+      futureMapsTitle: 'More maps are coming in future updates!',
+      futureMapsDesc:
+        'Right now only the 21 main maps are unlocked. Extra maps will be added soon in a future update.',
+      futureMapsBadge: 'Coming soon · Future update',
     },
     lobby: {
       leave: 'Leave',
@@ -962,12 +994,21 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       playersTitle: (n) => `Players (${n}/10)`,
       addTestBot: 'Test bot',
       you: 'you',
-      host: 'Host',
+      host: 'Admin',
       testBot: 'Test bot',
       removeAria: (name) => `Remove ${name}`,
-      roundConfig: 'Round Settings',
+      roundConfig: 'Match Maps',
       roundTimer: 'Round Timer',
-      activeScenarios: (active, total) => `Active Scenarios (${active} of ${total})`,
+      activeScenarios: (active, total) => `${active} of ${total} active maps`,
+      mapsSectionTitle: 'Room Maps',
+      adminSelectHint:
+        'You are the room admin: click any map below to choose which ones can appear in the match.',
+      viewerMapsHint:
+        'Browse the maps selected for this match. Only the room admin can change the selection.',
+      selectAllMaps: (n) => `Select all (${n})`,
+      mapActiveBadge: 'Active',
+      mapOffBadge: 'Off',
+      inspectRolesAria: (name) => `Inspect roles for ${name}`,
       packAll: (n) => `All (${n})`,
       packMain: (n) => `${n} Main`,
       packExpansion: (n) => `+${n} Expansion`,
@@ -979,8 +1020,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       minPlayersBefore: 'Minimum ',
       minPlayersBold: '3 players',
       minPlayersAfter: ' needed to draw the Infiltrator. Invite friends or add test bots.',
-      waitingHost: 'Waiting for host',
-      waitingHostDesc: 'As soon as the host starts, your secret 2:3 card will appear here.',
+      waitingHost: 'Waiting for admin',
+      waitingHostDesc: 'As soon as the admin starts, your secret 2:3 card will appear here.',
     },
     card: {
       hideAria: 'Hide secret card',
@@ -1194,7 +1235,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       Aventura: 'Aventura',
     },
     home: {
-      eyebrow: 'Deducción Social · 30 Lugares · 240 Roles',
+      eyebrow: 'Deducción Social · 21 Mapas · 168 Roles',
       subtitleBefore:
         'Un juego multijugador de investigación y deducción social. Todos conocen el lugar secreto y su rol — excepto el ',
       subtitleAfter: '.',
@@ -1215,7 +1256,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       manualSec1Title: '1. Los Roles',
       manualSec1CiviliansLabel: 'Civiles (la mayoría):',
       manualSec1CiviliansBody:
-        ' todos reciben el mismo Lugar Secreto (entre 30 escenarios) y un Rol específico de ese lugar.',
+        ' todos reciben el mismo Lugar Secreto (entre 21 mapas principales) y un Rol específico de ese lugar.',
       manualSec1InfLabel: 'Infiltrado (1 jugador):',
       manualSec1InfBody:
         ' no sabe cuál es el lugar secreto y debe descubrirlo sin ser descubierto.',
@@ -1273,10 +1314,10 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         ' anota los nombres en un solo teléfono, pasen el celular para ver cartas y voten en la mesa o en secreto.',
       installButton: 'Agregar a Pantalla de Inicio (iOS / Android)',
       installButtonBadge: 'Ver 2 formas',
-      deckFanTooltip: 'Ver los 30 lugares y cartas del mazo',
-      deckFanBadge: '30 Lugares · 240 Roles',
+      deckFanTooltip: 'Ver los 21 mapas principales y cartas del mazo',
+      deckFanBadge: '21 Mapas · 168 Roles',
       deckFanCta: 'Ver mazo completo →',
-      footerLeft: '30 lugares ilustrados · 240 roles · Optimizado para móvil',
+      footerLeft: '21 mapas principales · 168 roles · Más mapas próximamente',
       footerRight: 'Salas Online · 1 Celular',
     },
     install: {
@@ -1318,11 +1359,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     },
     deck: {
       title: 'Mazo del Juego',
-      locationsCount: (n) => `${n} Lugares`,
+      locationsCount: (n) => `${n} Mapas`,
       subtitle: (main, extra, roles) =>
         `${main} escenarios principales + ${extra} escenarios extra · ${roles} roles. Toca una carta para ver sus roles.`,
+      subtitleMainOnly: (main, roles) =>
+        `${main} mapas principales disponibles · ${roles} roles. Toca una carta para ver sus roles.`,
       closeAria: 'Cerrar mazo',
-      searchPlaceholder: 'Buscar lugar o rol...',
+      searchPlaceholder: 'Buscar mapa o rol...',
       filterAll: (n) => `Todos (${n})`,
       filterMain: (n) => `Principales (${n})`,
       filterExpansion: (n) => `Expansión (${n})`,
@@ -1330,13 +1373,17 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       hiddenRole: 'Rol Oculto',
       hiddenFace: 'Cara Oculta',
       cardBack: 'Reverso de Carta',
-      availableLocations: (shown, total) => `Lugares Disponibles (${shown} de ${total})`,
-      noResults: (q) => `No se encontró ningún lugar para "${q}".`,
+      availableLocations: (shown, total) => `Mapas Disponibles (${shown} de ${total})`,
+      noResults: (q) => `No se encontró ningún mapa para "${q}".`,
       rolesCount: (n) => `${n} roles`,
       packMain: 'Principal',
       packExpansion: 'Expansión',
       rolesOfLocation: (n) => `${n} Roles de este Lugar`,
       secretRole: 'Rol Secreto',
+      futureMapsTitle: '¡Llegarán más mapas en futuras actualizaciones!',
+      futureMapsDesc:
+        'Por ahora solo están disponibles los 21 mapas principales. Pronto agregaremos nuevos mapas extra en una próxima actualización.',
+      futureMapsBadge: 'Próximamente · Futura actualización',
     },
     lobby: {
       leave: 'Salir',
@@ -1356,12 +1403,21 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       playersTitle: (n) => `Jugadores (${n}/10)`,
       addTestBot: 'Bot prueba',
       you: 'tú',
-      host: 'Anfitrión',
+      host: 'Administrador',
       testBot: 'Bot de prueba',
       removeAria: (name) => `Eliminar a ${name}`,
-      roundConfig: 'Configuración de Ronda',
+      roundConfig: 'Mapas de la Partida',
       roundTimer: 'Temporizador',
-      activeScenarios: (active, total) => `Escenarios Activos (${active} de ${total})`,
+      activeScenarios: (active, total) => `${active} de ${total} mapas activos`,
+      mapsSectionTitle: 'Mapas de la Sala',
+      adminSelectHint:
+        'Eres el administrador: toca los mapas abajo para elegir cuáles pueden salir en la partida.',
+      viewerMapsHint:
+        'Mira los mapas seleccionados para esta partida. Solo el administrador puede cambiar la selección.',
+      selectAllMaps: (n) => `Seleccionar todos (${n})`,
+      mapActiveBadge: 'Activo',
+      mapOffBadge: 'Fuera',
+      inspectRolesAria: (name) => `Ver roles de ${name}`,
       packAll: (n) => `Todos (${n})`,
       packMain: (n) => `${n} Principales`,
       packExpansion: (n) => `+${n} Expansión`,
@@ -1373,8 +1429,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       minPlayersBefore: 'Mínimo ',
       minPlayersBold: '3 jugadores',
       minPlayersAfter: ' para sortear al Infiltrado. Invita amigos o añade bots de prueba.',
-      waitingHost: 'Esperando al anfitrión',
-      waitingHostDesc: 'En cuanto el anfitrión inicie, tu carta secreta 2:3 aparecerá aquí.',
+      waitingHost: 'Esperando al administrador',
+      waitingHostDesc: 'En cuanto el administrador inicie, tu carta secreta 2:3 aparecerá aquí.',
     },
     card: {
       hideAria: 'Ocultar carta secreta',

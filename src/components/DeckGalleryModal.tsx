@@ -1,10 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { X, Search, MapPin, ShieldAlert, Layers } from 'lucide-react';
+import { X, Search, MapPin, ShieldAlert, Layers, Sparkles } from 'lucide-react';
 import {
   CARD_BACK_ID,
-  EXPANSAO_LOCATION_IDS,
-  LOCATIONS,
-  PRINCIPAL_LOCATION_IDS,
+  PRINCIPAL_LOCATIONS,
   SPY_CARD_ID,
 } from '../data/locations';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -17,28 +15,24 @@ interface DeckGalleryModalProps {
   customArtUrls: Record<string, string>;
 }
 
-type PackFilter = 'all' | 'principal' | 'expansao';
-
 export const DeckGalleryModal: React.FC<DeckGalleryModalProps> = ({
   isOpen,
   onClose,
   customArtUrls,
 }) => {
   const { lang, t } = useLanguage();
-  const [packFilter, setPackFilter] = useState<PackFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedLocationId, setSelectedLocationId] = useState<string | null>(null);
   const [showSpyPreview, setShowSpyPreview] = useState(false);
 
   const localizedLocations = useMemo(
-    () => LOCATIONS.map((loc) => getLocalizedLocation(loc, lang)),
+    () => PRINCIPAL_LOCATIONS.map((loc) => getLocalizedLocation(loc, lang)),
     [lang]
   );
 
   const filteredLocations = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return localizedLocations.filter((loc) => {
-      if (packFilter !== 'all' && loc.pack !== packFilter) return false;
       if (!q) return true;
       return (
         loc.name.toLowerCase().includes(q) ||
@@ -46,7 +40,7 @@ export const DeckGalleryModal: React.FC<DeckGalleryModalProps> = ({
         loc.roles.some((r) => r.name.toLowerCase().includes(q))
       );
     });
-  }, [localizedLocations, packFilter, searchQuery]);
+  }, [localizedLocations, searchQuery]);
 
   const selectedLocation: LocalizedLocation | null = useMemo(
     () =>
@@ -58,7 +52,7 @@ export const DeckGalleryModal: React.FC<DeckGalleryModalProps> = ({
 
   if (!isOpen) return null;
 
-  const showSpecialCards = packFilter === 'all' && !searchQuery.trim();
+  const showSpecialCards = !searchQuery.trim();
 
   return (
     <div
@@ -81,14 +75,13 @@ export const DeckGalleryModal: React.FC<DeckGalleryModalProps> = ({
                 {t.deck.title}
               </h2>
               <span className="font-mono-code text-[11px] font-semibold bg-[#56B8C9]/16 text-[#7BD3E2] border border-[#56B8C9]/30 px-2.5 py-0.5 rounded-full">
-                {t.deck.locationsCount(LOCATIONS.length)}
+                {t.deck.locationsCount(PRINCIPAL_LOCATIONS.length)}
               </span>
             </div>
             <p className="text-xs text-[#93A6B8] mt-1">
-              {t.deck.subtitle(
-                PRINCIPAL_LOCATION_IDS.length,
-                EXPANSAO_LOCATION_IDS.length,
-                LOCATIONS.length * 8
+              {t.deck.subtitleMainOnly(
+                PRINCIPAL_LOCATIONS.length,
+                PRINCIPAL_LOCATIONS.length * 8
               )}
             </p>
           </div>
@@ -103,9 +96,9 @@ export const DeckGalleryModal: React.FC<DeckGalleryModalProps> = ({
           </button>
         </div>
 
-        {/* Filter Bar */}
+        {/* Search Bar */}
         <div className="px-4 sm:px-6 py-3 border-b border-[#56B8C9]/12 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0 bg-[#080D14]/45">
-          <div className="relative flex-1 sm:max-w-xs">
+          <div className="relative flex-1 sm:max-w-sm">
             <Search className="w-4 h-4 text-[#93A6B8]/60 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
@@ -116,41 +109,10 @@ export const DeckGalleryModal: React.FC<DeckGalleryModalProps> = ({
             />
           </div>
 
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <button
-              type="button"
-              onClick={() => setPackFilter('all')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                packFilter === 'all'
-                  ? 'bg-[#56B8C9] text-[#071018]'
-                  : 'bg-[#080D14] text-[#93A6B8] border border-[#56B8C9]/18 hover:text-white'
-              }`}
-            >
-              {t.deck.filterAll(LOCATIONS.length)}
-            </button>
-            <button
-              type="button"
-              onClick={() => setPackFilter('principal')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                packFilter === 'principal'
-                  ? 'bg-[#56B8C9] text-[#071018]'
-                  : 'bg-[#080D14] text-[#93A6B8] border border-[#56B8C9]/18 hover:text-white'
-              }`}
-            >
-              {t.deck.filterMain(PRINCIPAL_LOCATION_IDS.length)}
-            </button>
-            <button
-              type="button"
-              onClick={() => setPackFilter('expansao')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                packFilter === 'expansao'
-                  ? 'bg-[#D8A856] text-[#080D14]'
-                  : 'bg-[#080D14] text-[#93A6B8] border border-[#56B8C9]/18 hover:text-white'
-              }`}
-            >
-              {t.deck.filterExpansion(EXPANSAO_LOCATION_IDS.length)}
-            </button>
-          </div>
+          <span className="inline-flex items-center gap-1.5 font-mono-code text-[11px] text-[#F6CE82] bg-[#D8A856]/12 border border-[#D8A856]/30 px-3 py-1.5 rounded-lg self-start sm:self-auto">
+            <Sparkles className="w-3.5 h-3.5" />
+            {t.deck.futureMapsBadge}
+          </span>
         </div>
 
         {/* Scrollable Read-Only Cards Grid */}
@@ -203,12 +165,15 @@ export const DeckGalleryModal: React.FC<DeckGalleryModalProps> = ({
             </section>
           )}
 
-          {/* Locations Grid */}
+          {/* Locations Grid (21 Main Maps Only) */}
           <section className="space-y-2.5">
             <div className="flex items-center justify-between">
               <p className="font-mono-code text-[10px] uppercase tracking-[0.2em] text-[#7BD3E2] inline-flex items-center gap-1.5">
                 <MapPin className="w-3.5 h-3.5" />
-                {t.deck.availableLocations(filteredLocations.length, LOCATIONS.length)}
+                {t.deck.availableLocations(
+                  filteredLocations.length,
+                  PRINCIPAL_LOCATIONS.length
+                )}
               </p>
             </div>
 
@@ -247,6 +212,27 @@ export const DeckGalleryModal: React.FC<DeckGalleryModalProps> = ({
               </div>
             )}
           </section>
+
+          {/* Future Update Notice Banner */}
+          <section
+            id="deck-future-maps-notice"
+            className="rounded-xl bg-gradient-to-r from-[#D8A856]/10 via-[#0E1622] to-[#56B8C9]/10 border border-dashed border-[#D8A856]/40 px-4 py-4 flex items-start gap-3"
+          >
+            <div className="p-2 rounded-lg bg-[#D8A856]/16 border border-[#D8A856]/35 text-[#F6CE82] shrink-0 mt-0.5">
+              <Sparkles className="w-4 h-4" />
+            </div>
+            <div className="space-y-0.5">
+              <span className="font-mono-code text-[10px] font-bold uppercase tracking-[0.18em] text-[#F6CE82] block">
+                {t.deck.futureMapsBadge}
+              </span>
+              <p className="text-sm font-semibold text-white">
+                {t.deck.futureMapsTitle}
+              </p>
+              <p className="text-xs text-[#B5C6D6] leading-relaxed">
+                {t.deck.futureMapsDesc}
+              </p>
+            </div>
+          </section>
         </div>
       </div>
 
@@ -273,10 +259,7 @@ export const DeckGalleryModal: React.FC<DeckGalleryModalProps> = ({
               <div className="flex items-start justify-between gap-2 mb-3">
                 <div>
                   <span className="font-mono-code text-[10px] font-bold uppercase tracking-[0.18em] text-[#F6CE82]">
-                    {selectedLocation.categoryLabel} ·{' '}
-                    {selectedLocation.pack === 'principal'
-                      ? t.deck.packMain
-                      : t.deck.packExpansion}
+                    {selectedLocation.categoryLabel} · {t.deck.packMain}
                   </span>
                   <h3 className="font-display text-xl font-bold text-white mt-0.5">
                     {selectedLocation.name}

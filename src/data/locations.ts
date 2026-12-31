@@ -707,9 +707,12 @@ export const LOCATION_BY_ID: Record<string, LocationScenario> = Object.fromEntri
 );
 
 export const ALL_LOCATION_IDS: string[] = LOCATIONS.map((loc) => loc.id);
-export const PRINCIPAL_LOCATION_IDS: string[] = LOCATIONS.filter(
+export const PRINCIPAL_LOCATIONS: LocationScenario[] = LOCATIONS.filter(
   (loc) => loc.pack === 'principal'
-).map((loc) => loc.id);
+);
+export const PRINCIPAL_LOCATION_IDS: string[] = PRINCIPAL_LOCATIONS.map(
+  (loc) => loc.id
+);
 export const EXPANSAO_LOCATION_IDS: string[] = LOCATIONS.filter(
   (loc) => loc.pack === 'expansao'
 ).map((loc) => loc.id);

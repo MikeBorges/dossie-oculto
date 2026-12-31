@@ -21,14 +21,14 @@ import {
   Ban,
   UserX,
   Lock,
+  Sparkles,
+  Check,
 } from 'lucide-react';
 import {
-  ALL_LOCATION_IDS,
   CARD_BACK_ID,
-  EXPANSAO_LOCATION_IDS,
   LOCATION_BY_ID,
-  LOCATIONS,
   PRINCIPAL_LOCATION_IDS,
+  PRINCIPAL_LOCATIONS,
   SPY_CARD_ID,
 } from '../data/locations';
 import {
@@ -122,7 +122,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
   const [newPlayerName, setNewPlayerName] = useState('');
   const [durationSeconds, setDurationSeconds] = useState(420);
   const [enabledLocationIds, setEnabledLocationIds] = useState<string[]>([
-    ...ALL_LOCATION_IDS,
+    ...PRINCIPAL_LOCATION_IDS,
   ]);
 
   const [round, setRound] = useState<LocalRound | null>(null);
@@ -305,7 +305,8 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
     if (validPlayers.length < 3) return;
     setPlayers(validPlayers);
 
-    const pool = enabledLocationIds.length > 0 ? enabledLocationIds : ALL_LOCATION_IDS;
+    const pool =
+      enabledLocationIds.length > 0 ? enabledLocationIds : PRINCIPAL_LOCATION_IDS;
     const locationId = pool[secureRand(pool.length)];
     const location = LOCATION_BY_ID[locationId];
 
@@ -619,44 +620,70 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
             </div>
           </div>
 
-          <div className="pt-3 border-t border-[#56B8C9]/14 space-y-2">
-            <p className="text-sm font-semibold text-white">
-              {t.local.activeScenarios(activeCount, LOCATIONS.length)}
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => setEnabledLocationIds([...ALL_LOCATION_IDS])}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
-                  activeCount === ALL_LOCATION_IDS.length
-                    ? 'bg-[#56B8C9] text-[#071018]'
-                    : 'bg-[#080D14] text-[#93A6B8] border border-[#56B8C9]/18'
-                }`}
-              >
-                {t.lobby.packAll(ALL_LOCATION_IDS.length)}
-              </button>
-              <button
-                type="button"
-                onClick={() => setEnabledLocationIds([...PRINCIPAL_LOCATION_IDS])}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
-                  activeCount === PRINCIPAL_LOCATION_IDS.length
-                    ? 'bg-[#56B8C9] text-[#071018]'
-                    : 'bg-[#080D14] text-[#93A6B8] border border-[#56B8C9]/18'
-                }`}
-              >
-                {t.lobby.packMain(PRINCIPAL_LOCATION_IDS.length)}
-              </button>
-              <button
-                type="button"
-                onClick={() => setEnabledLocationIds([...EXPANSAO_LOCATION_IDS])}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
-                  activeCount === EXPANSAO_LOCATION_IDS.length
-                    ? 'bg-[#D8A856] text-[#080D14]'
-                    : 'bg-[#080D14] text-[#93A6B8] border border-[#56B8C9]/18'
-                }`}
-              >
-                {t.lobby.packExpansion(EXPANSAO_LOCATION_IDS.length)}
-              </button>
+          <div className="pt-3 border-t border-[#56B8C9]/14 space-y-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <p className="text-sm font-semibold text-white">
+                {t.local.activeScenarios(activeCount, PRINCIPAL_LOCATIONS.length)}
+              </p>
+              {activeCount < PRINCIPAL_LOCATIONS.length && (
+                <button
+                  type="button"
+                  onClick={() => setEnabledLocationIds([...PRINCIPAL_LOCATION_IDS])}
+                  className="px-2.5 py-1 rounded-lg bg-[#142030] border border-[#56B8C9]/30 text-[11px] font-semibold text-[#7BD3E2] hover:border-[#56B8C9]"
+                >
+                  {t.lobby.selectAllMaps(PRINCIPAL_LOCATIONS.length)}
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-56 overflow-y-auto pr-1">
+              {PRINCIPAL_LOCATIONS.map((baseLoc) => {
+                const loc = getLocalizedLocation(baseLoc, lang);
+                const active = enabledLocationIds.includes(loc.id);
+                return (
+                  <button
+                    key={loc.id}
+                    type="button"
+                    onClick={() => {
+                      setEnabledLocationIds((prev) => {
+                        if (prev.includes(loc.id)) {
+                          if (prev.length <= 1) return prev;
+                          return prev.filter((id) => id !== loc.id);
+                        }
+                        return [...prev, loc.id];
+                      });
+                    }}
+                    className={`flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-lg text-left text-xs font-medium border transition-colors ${
+                      active
+                        ? 'bg-[#080D14] border-[#56B8C9]/40 text-white'
+                        : 'bg-[#080D14]/40 border-[#56B8C9]/10 text-[#93A6B8]/45 line-through'
+                    }`}
+                  >
+                    <span className="truncate">{loc.name}</span>
+                    <span
+                      className={`w-4 h-4 rounded flex items-center justify-center shrink-0 ${
+                        active
+                          ? 'bg-[#4B9B78] text-[#071018]'
+                          : 'bg-[#142030] text-transparent'
+                      }`}
+                    >
+                      <Check className="w-3 h-3 stroke-[3]" />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="rounded-xl bg-gradient-to-r from-[#D8A856]/10 via-[#080D14] to-[#56B8C9]/10 border border-dashed border-[#D8A856]/35 px-3.5 py-3 flex items-start gap-2.5">
+              <Sparkles className="w-4 h-4 text-[#F6CE82] shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <p className="text-xs font-semibold text-white">
+                  {t.deck.futureMapsTitle}
+                </p>
+                <p className="text-[11px] text-[#B5C6D6] leading-relaxed">
+                  {t.deck.futureMapsDesc}
+                </p>
+              </div>
             </div>
           </div>
         </section>

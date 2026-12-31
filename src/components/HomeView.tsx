@@ -355,6 +355,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
 
           <button
+            id="btn-mobile-deck-gallery"
+            type="button"
+            onClick={onOpenDeckGallery}
+            className="md:hidden w-full px-4 py-3 rounded-xl bg-[#0E1622]/85 border border-[#D8A856]/30 flex items-center justify-between text-left text-xs font-medium text-[#EDF2F4] hover:border-[#D8A856] transition-colors"
+          >
+            <span className="inline-flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-[#D8A856]" />
+              {t.home.deckFanBadge}
+            </span>
+            <span className="font-mono-code text-[10px] uppercase tracking-wider text-[#F6CE82]">
+              {t.home.deckFanCta}
+            </span>
+          </button>
+
+          <button
             id="btn-open-install-guide"
             type="button"
             onClick={() => setShowInstallModal(true)}

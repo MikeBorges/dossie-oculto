@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Copy,
   Check,
@@ -12,22 +12,24 @@ import {
   ChevronDown,
   ChevronUp,
   Share2,
+  MapPin,
+  Eye,
+  Sparkles,
+  X,
+  CheckSquare,
 } from 'lucide-react';
-import {
-  ALL_LOCATION_IDS,
-  EXPANSAO_LOCATION_IDS,
-  LOCATIONS,
-  PRINCIPAL_LOCATION_IDS,
-} from '../data/locations';
+import { PRINCIPAL_LOCATION_IDS, PRINCIPAL_LOCATIONS } from '../data/locations';
 import { LanguageSwitcher, useLanguage } from '../i18n/LanguageContext';
-import { getLocalizedLocation } from '../i18n/locationsI18n';
+import { getLocalizedLocation, type LocalizedLocation } from '../i18n/locationsI18n';
 import type { RoomConnectionStatus } from '../lib/realtimeRoom';
 import type { Player, RoomState, TransportMode } from '../types/game';
+import { LocationPosterArt } from './LocationPosterArt';
 
 interface LobbyViewProps {
   roomState: RoomState;
   players: Player[];
   currentPlayerId: string;
+  customArtUrls: Record<string, string>;
   connectionStatus: RoomConnectionStatus;
   connectionDetail?: string;
   transportMode: TransportMode;
@@ -51,6 +53,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   roomState,
   players,
   currentPlayerId,
+  customArtUrls,
   connectionStatus,
   connectionDetail,
   transportMode,
@@ -64,11 +67,30 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
 }) => {
   const { lang, t } = useLanguage();
   const [copiedType, setCopiedType] = useState<'code' | 'link' | null>(null);
-  const [showLocationsConfig, setShowLocationsConfig] = useState(false);
+  const [showMapsGrid, setShowMapsGrid] = useState(true);
+  const [inspectedLocationId, setInspectedLocationId] = useState<string | null>(null);
 
   const isHost = roomState.hostId === currentPlayerId;
-  const canStart = players.length >= 3 && roomState.enabledLocationIds.length >= 1;
-  const enabledSet = new Set(roomState.enabledLocationIds);
+  const principalSet = useMemo(() => new Set(PRINCIPAL_LOCATION_IDS), []);
+  const enabledPrincipalIds = useMemo(
+    () => roomState.enabledLocationIds.filter((id) => principalSet.has(id)),
+    [roomState.enabledLocationIds, principalSet]
+  );
+  const enabledSet = useMemo(() => new Set(enabledPrincipalIds), [enabledPrincipalIds]);
+  const canStart = players.length >= 3 && enabledPrincipalIds.length >= 1;
+
+  const localizedPrincipalLocations = useMemo(
+    () => PRINCIPAL_LOCATIONS.map((loc) => getLocalizedLocation(loc, lang)),
+    [lang]
+  );
+
+  const inspectedLocation: LocalizedLocation | null = useMemo(
+    () =>
+      inspectedLocationId
+        ? localizedPrincipalLocations.find((l) => l.id === inspectedLocationId) ?? null
+        : null,
+    [inspectedLocationId, localizedPrincipalLocations]
+  );
 
   const copyText = async (text: string, type: 'code' | 'link') => {
     try {
@@ -101,7 +123,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   };
 
   return (
-    <main className="min-h-[100dvh] flex flex-col px-4 py-5 sm:py-8 max-w-3xl mx-auto">
+    <main className="min-h-[100dvh] flex flex-col px-4 py-5 sm:py-8 max-w-4xl mx-auto">
       {/* Top Bar */}
       <header className="flex items-center justify-between gap-2 mb-5">
         <button
@@ -204,7 +226,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
       </section>
 
       {/* Main Lobby Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-5 flex-1">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
         {/* Players Roster */}
         <section className="md:col-span-7 deco-panel rounded-2xl p-5 flex flex-col">
           <div className="flex items-center justify-between gap-2 mb-4">
@@ -295,7 +317,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
 
         {/* Match Settings & Start CTA */}
         <section className="md:col-span-5 flex flex-col gap-4">
-          <div className="deco-panel rounded-2xl p-5 space-y-5">
+          <div className="deco-panel rounded-2xl p-5 space-y-4">
             {/* Timer Duration */}
             <div>
               <div className="flex items-center gap-2 mb-2.5">
@@ -324,88 +346,6 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                   );
                 })}
               </div>
-            </div>
-
-            {/* Active Scenarios Picker */}
-            <div className="pt-4 border-t border-[#56B8C9]/15">
-              <button
-                type="button"
-                onClick={() => setShowLocationsConfig((v) => !v)}
-                className="w-full flex items-center justify-between text-left"
-              >
-                <div>
-                  <h3 className="font-display text-base font-semibold text-[#EDF2F4]">
-                    {t.lobby.roundConfig}
-                  </h3>
-                  <p className="text-xs text-[#93A6B8] mt-0.5">
-                    {t.lobby.activeScenarios(
-                      roomState.enabledLocationIds.length,
-                      LOCATIONS.length
-                    )}
-                  </p>
-                </div>
-                {showLocationsConfig ? (
-                  <ChevronUp className="w-4 h-4 text-[#93A6B8]" />
-                ) : (
-                  <ChevronDown className="w-4 h-4 text-[#93A6B8]" />
-                )}
-              </button>
-
-              {showLocationsConfig && (
-                <div className="mt-3 space-y-2.5">
-                  {isHost && (
-                    <div className="flex flex-wrap gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => onSelectLocations(ALL_LOCATION_IDS)}
-                        className="px-2.5 py-1 rounded-lg bg-[#142030] border border-[#56B8C9]/22 text-[11px] font-medium text-[#7BD3E2] hover:border-[#56B8C9]/55"
-                      >
-                        {t.lobby.packAll(ALL_LOCATION_IDS.length)}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onSelectLocations(PRINCIPAL_LOCATION_IDS)}
-                        className="px-2.5 py-1 rounded-lg bg-[#142030] border border-[#56B8C9]/16 text-[11px] font-medium text-[#EDF2F4] hover:border-[#56B8C9]/45"
-                      >
-                        {t.lobby.packMain(PRINCIPAL_LOCATION_IDS.length)}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onSelectLocations(EXPANSAO_LOCATION_IDS)}
-                        className="px-2.5 py-1 rounded-lg bg-[#142030] border border-[#D8A856]/22 text-[11px] font-medium text-[#D8A856] hover:border-[#D8A856]/55"
-                      >
-                        {t.lobby.packExpansion(EXPANSAO_LOCATION_IDS.length)}
-                      </button>
-                    </div>
-                  )}
-                  <div className="max-h-52 overflow-y-auto space-y-1 pr-1">
-                    {LOCATIONS.map((baseLoc) => {
-                      const loc = getLocalizedLocation(baseLoc, lang);
-                      const active = enabledSet.has(loc.id);
-                      return (
-                        <button
-                          key={loc.id}
-                          type="button"
-                          disabled={!isHost}
-                          onClick={() => onToggleLocation(loc.id)}
-                          className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-left transition-colors ${
-                            active
-                              ? 'bg-[#080D14] text-[#EDF2F4]'
-                              : 'bg-[#080D14]/40 text-[#93A6B8]/40 line-through'
-                          }`}
-                        >
-                          <span className="truncate">{loc.name}</span>
-                          <span
-                            className={`w-2 h-2 rounded-full shrink-0 ${
-                              active ? 'bg-[#4B9B78]' : 'bg-[#EDF2F4]/15'
-                            }`}
-                          />
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
             </div>
           </div>
 
@@ -446,6 +386,244 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           </div>
         </section>
       </div>
+
+      {/* Room Maps Viewer (Everyone) & Selector (Admin Only) */}
+      <section
+        id="lobby-maps-section"
+        className="mt-5 deco-panel deco-corners rounded-2xl p-5 space-y-4"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <MapPin className="w-4 h-4 text-[#D8A856]" />
+              <h2 className="font-display text-lg font-semibold text-[#EDF2F4]">
+                {t.lobby.mapsSectionTitle}
+              </h2>
+              <span
+                id="lobby-active-maps-count"
+                className="font-mono-code text-[11px] font-semibold bg-[#56B8C9]/16 text-[#7BD3E2] border border-[#56B8C9]/30 px-2.5 py-0.5 rounded-full"
+              >
+                {t.lobby.activeScenarios(
+                  enabledPrincipalIds.length,
+                  PRINCIPAL_LOCATIONS.length
+                )}
+              </span>
+            </div>
+
+            <p className="text-xs text-[#93A6B8] inline-flex items-center gap-1.5 leading-relaxed">
+              {isHost ? (
+                <>
+                  <Crown className="w-3.5 h-3.5 text-[#D8A856] shrink-0" />
+                  <span>{t.lobby.adminSelectHint}</span>
+                </>
+              ) : (
+                <>
+                  <Eye className="w-3.5 h-3.5 text-[#7BD3E2] shrink-0" />
+                  <span>{t.lobby.viewerMapsHint}</span>
+                </>
+              )}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {isHost && enabledPrincipalIds.length < PRINCIPAL_LOCATIONS.length && (
+              <button
+                id="btn-lobby-select-all-maps"
+                type="button"
+                onClick={() => onSelectLocations(PRINCIPAL_LOCATION_IDS)}
+                className="px-3 py-1.5 rounded-lg bg-[#142030] border border-[#56B8C9]/30 text-xs font-semibold text-[#7BD3E2] hover:border-[#56B8C9] inline-flex items-center gap-1.5"
+              >
+                <CheckSquare className="w-3.5 h-3.5" />
+                {t.lobby.selectAllMaps(PRINCIPAL_LOCATIONS.length)}
+              </button>
+            )}
+            <button
+              id="btn-toggle-lobby-maps"
+              type="button"
+              onClick={() => setShowMapsGrid((v) => !v)}
+              className="px-3 py-1.5 rounded-lg bg-[#080D14] border border-[#56B8C9]/20 text-xs font-medium text-[#93A6B8] hover:text-white inline-flex items-center gap-1"
+            >
+              {showMapsGrid ? t.lobby.hide : t.lobby.customize}
+              {showMapsGrid ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
+            </button>
+          </div>
+        </div>
+
+        {showMapsGrid && (
+          <>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5">
+              {localizedPrincipalLocations.map((loc) => {
+                const active = enabledSet.has(loc.id);
+                return (
+                  <div
+                    key={loc.id}
+                    data-map-id={loc.id}
+                    data-map-active={active ? 'true' : 'false'}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      if (isHost) {
+                        onToggleLocation(loc.id);
+                      } else {
+                        setInspectedLocationId(loc.id);
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        if (isHost) {
+                          onToggleLocation(loc.id);
+                        } else {
+                          setInspectedLocationId(loc.id);
+                        }
+                      }
+                    }}
+                    className={`group relative rounded-xl overflow-hidden border transition-all select-none cursor-pointer focus:outline-none ${
+                      active
+                        ? 'bg-[#080D14] border-[#56B8C9]/45 hover:border-[#D8A856] shadow-[0_8px_20px_rgba(0,0,0,0.4)]'
+                        : 'bg-[#080D14]/45 border-[#56B8C9]/12 opacity-50 hover:opacity-75'
+                    }`}
+                  >
+                    <div className="relative aspect-[2/3] overflow-hidden">
+                      <div className={active ? '' : 'grayscale'}>
+                        <LocationPosterArt
+                          cardId={loc.id}
+                          customUrl={customArtUrls[loc.id]}
+                        />
+                      </div>
+
+                      {/* Top Status & Inspect Row */}
+                      <div className="absolute inset-x-0 top-0 p-2 flex items-center justify-between gap-1 bg-gradient-to-b from-[#050910]/85 to-transparent">
+                        <span
+                          className={`inline-flex items-center gap-1 font-mono-code text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border ${
+                            active
+                              ? 'bg-[#4B9B78]/90 border-[#6FD3A6] text-[#071018]'
+                              : 'bg-[#080D14]/90 border-[#56B8C9]/20 text-[#93A6B8]'
+                          }`}
+                        >
+                          {active && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                          {active ? t.lobby.mapActiveBadge : t.lobby.mapOffBadge}
+                        </span>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setInspectedLocationId(loc.id);
+                          }}
+                          aria-label={t.lobby.inspectRolesAria(loc.name)}
+                          className="p-1.5 rounded-lg bg-[#080D14]/85 border border-[#56B8C9]/30 text-[#B5C6D6] hover:text-white hover:border-[#D8A856]"
+                        >
+                          <Eye className="w-3 h-3" />
+                        </button>
+                      </div>
+
+                      {/* Bottom Title */}
+                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#050910] via-[#050910]/90 to-transparent p-2.5 pt-8">
+                        <span className="font-mono-code text-[9px] font-semibold uppercase tracking-wider text-[#F6CE82] block">
+                          {loc.categoryLabel}
+                        </span>
+                        <p
+                          className={`font-display text-xs sm:text-sm font-bold leading-snug mt-0.5 ${
+                            active ? 'text-white' : 'text-[#93A6B8] line-through'
+                          }`}
+                        >
+                          {loc.name}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Future Update Notice Banner */}
+            <div
+              id="lobby-future-maps-notice"
+              className="rounded-xl bg-gradient-to-r from-[#D8A856]/10 via-[#0E1622] to-[#56B8C9]/10 border border-dashed border-[#D8A856]/40 px-4 py-3.5 flex items-start gap-3"
+            >
+              <div className="p-2 rounded-lg bg-[#D8A856]/16 border border-[#D8A856]/35 text-[#F6CE82] shrink-0 mt-0.5">
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <div className="space-y-0.5">
+                <span className="font-mono-code text-[10px] font-bold uppercase tracking-[0.18em] text-[#F6CE82] block">
+                  {t.deck.futureMapsBadge}
+                </span>
+                <p className="text-xs sm:text-sm font-semibold text-white">
+                  {t.deck.futureMapsTitle}
+                </p>
+                <p className="text-xs text-[#B5C6D6] leading-relaxed">
+                  {t.deck.futureMapsDesc}
+                </p>
+              </div>
+            </div>
+          </>
+        )}
+      </section>
+
+      {/* Read-Only Role Preview Lightbox */}
+      {inspectedLocation && (
+        <div
+          className="fixed inset-0 z-50 bg-black/84 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setInspectedLocationId(null)}
+        >
+          <div
+            className="w-full max-w-2xl deco-panel rounded-2xl overflow-hidden shadow-2xl max-h-[88dvh] flex flex-col sm:flex-row"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sm:w-52 shrink-0 bg-[#050910]">
+              <div className="aspect-[2/3] w-40 sm:w-full mx-auto">
+                <LocationPosterArt
+                  cardId={inspectedLocation.id}
+                  customUrl={customArtUrls[inspectedLocation.id]}
+                />
+              </div>
+            </div>
+            <div className="flex-1 p-5 overflow-y-auto flex flex-col">
+              <div className="flex items-start justify-between gap-2 mb-3">
+                <div>
+                  <span className="font-mono-code text-[10px] font-bold uppercase tracking-[0.18em] text-[#F6CE82]">
+                    {inspectedLocation.categoryLabel}
+                  </span>
+                  <h3 className="font-display text-xl font-bold text-white mt-0.5">
+                    {inspectedLocation.name}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInspectedLocationId(null)}
+                  aria-label={t.deck.closeAria}
+                  className="p-1.5 rounded-lg text-[#93A6B8] hover:text-white hover:bg-[#142030]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <p className="font-mono-code text-[10px] uppercase tracking-[0.18em] text-[#7BD3E2] mb-2">
+                {t.deck.rolesOfLocation(inspectedLocation.roles.length)}
+              </p>
+
+              <ul className="space-y-2">
+                {inspectedLocation.roles.map((role) => (
+                  <li
+                    key={role.name}
+                    className="rounded-xl bg-[#080D14]/90 border border-[#56B8C9]/16 px-3 py-2"
+                  >
+                    <p className="text-xs font-bold text-white">{role.name}</p>
+                    <p className="text-[11px] text-[#B5C6D6] mt-0.5 leading-snug">
+                      {role.description}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 };

@@ -1,4 +1,4 @@
-import { ALL_LOCATION_IDS, LOCATION_BY_ID } from '../data/locations';
+import { LOCATION_BY_ID, PRINCIPAL_LOCATION_IDS } from '../data/locations';
 import type { Player, RoleAssignment, RoomState, VoteOutcome } from '../types/game';
 
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -95,7 +95,7 @@ export function createInitialRoomState(code: string, hostId: string): RoomState 
     votes: {},
     eliminatedPlayerIds: [],
     lastVoteOutcome: null,
-    enabledLocationIds: [...ALL_LOCATION_IDS],
+    enabledLocationIds: [...PRINCIPAL_LOCATION_IDS],
     bots: [],
     result: null,
     updatedAt: Date.now(),
@@ -117,9 +117,12 @@ export function createBotPlayer(existingPlayers: Player[]): Player {
   };
 }
 
+const PRINCIPAL_ID_SET = new Set(PRINCIPAL_LOCATION_IDS);
+
 export function startNewRound(state: RoomState, players: Player[]): RoomState {
+  const validEnabled = state.enabledLocationIds.filter((id) => PRINCIPAL_ID_SET.has(id));
   const activeLocations =
-    state.enabledLocationIds.length > 0 ? state.enabledLocationIds : ALL_LOCATION_IDS;
+    validEnabled.length > 0 ? validEnabled : PRINCIPAL_LOCATION_IDS;
   const locationId = activeLocations[secureRandomInt(activeLocations.length)];
   const location = LOCATION_BY_ID[locationId];
 
