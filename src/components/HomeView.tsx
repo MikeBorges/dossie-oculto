@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { normalizeRoomCode } from '../lib/gameEngine';
 import { DEFAULT_CARD_BACK_ART, DEFAULT_SPY_ART } from '../data/locations';
+import infiltradoIcon from '../assets/infiltrado-icon.webp?inline';
 
 interface HomeViewProps {
   initialRoomCode: string;
@@ -73,24 +74,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
     <main className="min-h-[100dvh] flex flex-col justify-between px-4 py-6 sm:py-10 max-w-5xl mx-auto">
       {/* Top Art Deco Bar */}
       <header className="flex items-center justify-between gap-2 pb-4 border-b border-[#56B8C9]/15">
-        <div className="flex items-center gap-2.5">
-          {/* Engraved Eye Emblem matching the Card Back */}
-          <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[#0E1622] border border-[#56B8C9]/35">
-            <svg viewBox="0 0 32 32" className="w-5 h-5" fill="none">
-              <path
-                d="M4 16 Q16 7 28 16 Q16 25 4 16 Z"
-                stroke="#56B8C9"
-                strokeWidth="1.8"
-              />
-              <circle cx="16" cy="16" r="3.4" fill="#D8A856" />
-            </svg>
-          </span>
+        <div className="flex items-center gap-3">
+          <img
+            src={infiltradoIcon}
+            alt="Logo Infiltrado"
+            className="w-10 h-10 rounded-xl object-cover border border-[#D8A856]/40 shadow-[0_6px_18px_rgba(0,0,0,0.5)] shrink-0"
+          />
           <div className="leading-tight">
-            <span className="block font-mono-code text-[10px] uppercase tracking-[0.26em] text-[#7BD3E2]">
-              Arquivo 30
+            <span className="block font-display text-base sm:text-lg font-bold tracking-tight text-[#EDF2F4]">
+              Infiltrado
             </span>
-            <span className="block text-[11px] text-[#93A6B8]">
-              Edição Colecionador
+            <span className="block font-mono-code text-[10px] uppercase tracking-[0.22em] text-[#7BD3E2]">
+              Dedução Social
             </span>
           </div>
         </div>
