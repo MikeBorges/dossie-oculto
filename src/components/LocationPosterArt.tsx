@@ -4,6 +4,8 @@ import {
   DEFAULT_SPY_ART,
   LOCATION_BY_ID,
 } from '../data/locations';
+import { useLanguage } from '../i18n/LanguageContext';
+import { getLocalizedLocation } from '../i18n/locationsI18n';
 import type { LocationScenario } from '../types/game';
 
 interface LocationPosterArtProps {
@@ -14,7 +16,7 @@ interface LocationPosterArtProps {
 }
 
 /**
- * Renders any 2:3 card face (one of the 21 scenarios, Spy card, or Card Back).
+ * Renders any 2:3 card face (one of the 30 scenarios, Infiltrator card, or Card Back).
  * Priority:
  * 1) User-uploaded 2:3 artwork (IndexedDB or Supabase Storage URL)
  * 2) Generated high-res vintage artwork in /public/cards/
@@ -26,6 +28,7 @@ export const LocationPosterArt: React.FC<LocationPosterArtProps> = ({
   className = '',
   showFrameLabel = false,
 }) => {
+  const { lang, t } = useLanguage();
   const [failedSrc, setFailedSrc] = React.useState<string | null>(null);
 
   if (cardId === 'card-back') {
@@ -34,7 +37,7 @@ export const LocationPosterArt: React.FC<LocationPosterArtProps> = ({
       <div className={`relative w-full h-full overflow-hidden bg-[#161513] ${className}`}>
         <img
           src={src}
-          alt="Verso da carta confidencial"
+          alt={t.card.sealedDossier}
           className="w-full h-full object-cover select-none pointer-events-none"
           draggable={false}
         />
@@ -48,7 +51,7 @@ export const LocationPosterArt: React.FC<LocationPosterArtProps> = ({
       <div className={`relative w-full h-full overflow-hidden bg-[#171412] ${className}`}>
         <img
           src={src}
-          alt="Carta do Infiltrado"
+          alt={t.infiltrator}
           className="w-full h-full object-cover select-none pointer-events-none"
           draggable={false}
         />
@@ -56,15 +59,16 @@ export const LocationPosterArt: React.FC<LocationPosterArtProps> = ({
     );
   }
 
-  const location = LOCATION_BY_ID[cardId];
-  const resolvedImage = customUrl || location?.defaultArtUrl;
+  const baseLocation = LOCATION_BY_ID[cardId];
+  const location = baseLocation ? getLocalizedLocation(baseLocation, lang) : undefined;
+  const resolvedImage = customUrl || baseLocation?.defaultArtUrl;
 
   if (resolvedImage && failedSrc !== resolvedImage) {
     return (
       <div className={`relative w-full h-full overflow-hidden bg-[#1b1916] ${className}`}>
         <img
           src={resolvedImage}
-          alt={location?.name ?? 'Carta de local'}
+          alt={location?.name ?? t.card.secretLocation}
           onError={() => setFailedSrc(resolvedImage)}
           className="w-full h-full object-cover select-none pointer-events-none"
           draggable={false}
@@ -72,7 +76,7 @@ export const LocationPosterArt: React.FC<LocationPosterArtProps> = ({
         {showFrameLabel && location && (
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#05080F] via-[#05080F]/90 to-transparent px-3 pb-3 pt-12">
             <span className="block font-mono-code text-[11px] font-bold tracking-[0.14em] text-[#9CE7F5]">
-              {location.category.toUpperCase()}
+              {location.categoryLabel.toUpperCase()}
             </span>
             <span className="block font-display text-[15px] font-bold text-white leading-snug mt-0.5 drop-shadow">
               {location.name}
@@ -93,7 +97,7 @@ export const LocationPosterArt: React.FC<LocationPosterArtProps> = ({
       {showFrameLabel && (
         <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#12110F]/95 via-[#12110F]/60 to-transparent px-3 pb-3 pt-10">
           <span className="block font-mono-code text-[10px] tracking-[0.18em] text-[#C99A49]">
-            #{String(location.number).padStart(2, '0')} · {location.category.toUpperCase()}
+            {location.categoryLabel.toUpperCase()}
           </span>
           <span className="block font-display text-sm font-semibold text-[#F2ECE1] leading-tight mt-0.5">
             {location.name}

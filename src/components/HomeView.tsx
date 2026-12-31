@@ -12,6 +12,7 @@ import { normalizeRoomCode } from '../lib/gameEngine';
 import { DEFAULT_CARD_BACK_ART, DEFAULT_SPY_ART } from '../data/locations';
 import infiltradoIcon from '../assets/infiltrado-icon.webp?inline';
 import { InstallAppModal, isRunningStandalone } from './InstallAppModal';
+import { LanguageSwitcher, useLanguage } from '../i18n/LanguageContext';
 
 const INSTALL_DISMISSED_KEY = 'dossie_oculto_hide_install_v1';
 
@@ -36,6 +37,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onStartPassAndPlay,
   onOpenDeckGallery,
 }) => {
+  const { t } = useLanguage();
   const [name, setName] = useState(initialPlayerName);
   const [code, setCode] = useState(initialRoomCode);
   const [error, setError] = useState('');
@@ -61,7 +63,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const validateName = (): string | null => {
     const trimmed = name.trim();
     if (trimmed.length < 2) {
-      setError('Digite seu codinome (pelo menos 2 letras) para continuar.');
+      setError(t.home.errShortName);
       return null;
     }
     setError('');
@@ -80,7 +82,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     if (!validName) return;
     const normalized = normalizeRoomCode(code);
     if (normalized.length < 4) {
-      setError('Informe um código de sala válido (4 a 6 caracteres).');
+      setError(t.home.errInvalidCode);
       return;
     }
     onJoinRoom(validName, normalized);
@@ -90,21 +92,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
     <main className="min-h-[100dvh] flex flex-col justify-between px-4 py-6 sm:py-10 max-w-5xl mx-auto">
       {/* Top Art Deco Bar */}
       <header className="flex items-center justify-between gap-2 pb-4 border-b border-[#56B8C9]/15">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <img
             src={infiltradoIcon}
             alt="Logo Dossiê Oculto"
             className="w-10 h-10 rounded-xl object-cover border border-[#D8A856]/40 shadow-[0_6px_18px_rgba(0,0,0,0.5)] shrink-0"
           />
-          <div className="leading-tight">
-            <span className="block font-display text-base sm:text-lg font-bold tracking-tight text-[#EDF2F4]">
+          <div className="leading-tight min-w-0">
+            <span className="block font-display text-base sm:text-lg font-bold tracking-tight text-[#EDF2F4] truncate">
               Dossiê Oculto
             </span>
-            <span className="block font-mono-code text-[10px] uppercase tracking-[0.22em] text-[#7BD3E2]">
-              Dedução Social
+            <span className="block font-mono-code text-[10px] uppercase tracking-[0.22em] text-[#7BD3E2] truncate">
+              {t.brandSubtitle}
             </span>
           </div>
         </div>
+
+        <LanguageSwitcher />
       </header>
 
       {/* Main Content Split */}
@@ -113,13 +117,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <div className="md:col-span-7 space-y-6">
           <div>
             <p className="font-mono-code text-[11px] uppercase tracking-[0.28em] text-[#D8A856] mb-2">
-              Dedução Social · 30 Cenários · 240 Papéis
+              {t.home.eyebrow}
             </p>
             <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-[-0.02em] text-[#EDF2F4] leading-[1.06]">
               Dossiê Oculto
             </h1>
             <p className="text-sm sm:text-base text-[#93A6B8] mt-3 leading-relaxed max-w-md">
-              Um jogo multiplayer de investigação e dedução social. Todos conhecem o local secreto e sua função — exceto o <strong className="text-[#EDF2F4] font-semibold">Infiltrado</strong>.
+              {t.home.subtitleBefore}
+              <strong className="text-[#EDF2F4] font-semibold">{t.infiltrator}</strong>
+              {t.home.subtitleAfter}
             </p>
           </div>
 
@@ -130,7 +136,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 htmlFor="input-player-name"
                 className="block font-mono-code text-[11px] uppercase tracking-[0.18em] text-[#7BD3E2] mb-1.5"
               >
-                Seu Codinome
+                {t.home.codenameLabel}
               </label>
               <input
                 id="input-player-name"
@@ -141,7 +147,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   setName(e.target.value);
                   if (error) setError('');
                 }}
-                placeholder="Ex.: Agente Silva"
+                placeholder={t.home.codenamePlaceholder}
                 autoComplete="nickname"
                 className="w-full rounded-xl bg-[#080D14] border border-[#56B8C9]/22 px-4 py-3 text-base text-[#EDF2F4] placeholder:text-[#93A6B8]/40 focus:outline-none focus:border-[#56B8C9]"
               />
@@ -160,12 +166,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
               className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-[#3899AB] to-[#56B8C9] text-[#071018] font-semibold text-sm flex items-center justify-center gap-2 shadow-[0_10px_28px_rgba(86,184,201,0.25)] hover:brightness-110 active:scale-[0.99] transition-all"
             >
               <Plus className="w-4 h-4 stroke-[2.5]" />
-              Criar Nova Sala
+              {t.home.createRoom}
             </button>
 
             <div className="deco-divider py-0.5">
               <span className="font-mono-code text-[10px] uppercase tracking-[0.22em] text-[#93A6B8]">
-                ou entrar com código
+                {t.home.orJoinCode}
               </span>
             </div>
 
@@ -181,7 +187,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   setCode(normalizeRoomCode(e.target.value));
                   if (error) setError('');
                 }}
-                placeholder="CÓDIGO"
+                placeholder={t.home.codePlaceholder}
                 className="flex-1 min-w-0 rounded-xl bg-[#080D14] border border-[#56B8C9]/22 px-4 py-3 text-base font-mono-code tracking-[0.24em] text-center uppercase text-[#EDF2F4] placeholder:text-[#93A6B8]/40 placeholder:tracking-[0.14em] focus:outline-none focus:border-[#D8A856]"
               />
               <button
@@ -189,7 +195,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 type="submit"
                 className="px-5 py-3 rounded-xl bg-[#142030] border border-[#D8A856]/32 text-[#EDF2F4] font-semibold text-sm inline-flex items-center gap-1.5 hover:border-[#D8A856]/70 hover:bg-[#19283C] transition-colors shrink-0"
               >
-                <span>Entrar</span>
+                <span>{t.home.join}</span>
                 <ArrowRight className="w-4 h-4 text-[#D8A856]" />
               </button>
             </form>
@@ -202,7 +208,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 className="w-full py-3 px-4 rounded-xl bg-[#142030]/90 border border-[#D8A856]/38 text-[#EDF2F4] font-semibold text-sm flex items-center justify-center gap-2 hover:border-[#D8A856] hover:bg-[#1A293D] transition-all"
               >
                 <Smartphone className="w-4 h-4 text-[#F6CE82]" />
-                Jogar Localmente (1 Celular)
+                {t.home.playLocal1Phone}
               </button>
             </div>
           </div>
@@ -217,7 +223,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             >
               <span className="inline-flex items-center gap-2">
                 <BookOpen className="w-4 h-4 text-[#D8A856]" />
-                Manual do Jogo &amp; Regras
+                {t.home.manualTitle}
               </span>
               {showRules ? (
                 <ChevronUp className="w-4 h-4 text-[#7BD3E2]" />
@@ -228,86 +234,120 @@ export const HomeView: React.FC<HomeViewProps> = ({
             {showRules && (
               <div className="px-4 pb-5 pt-3.5 text-xs text-[#B5C6D6] space-y-4 leading-relaxed border-t border-[#56B8C9]/16">
                 <p className="text-[#EDF2F4]">
-                  <strong className="text-[#F6CE82]">Dossiê Oculto</strong> é um jogo de dedução social para <strong className="text-white">3 a 10 jogadores</strong>: todo mundo está no mesmo lugar secreto, menos uma pessoa tentando se passar por alguém dali.
+                  <strong className="text-[#F6CE82]">Dossiê Oculto</strong>
+                  {t.home.manualIntroBefore}
+                  <strong className="text-white">{t.home.manualIntroCount}</strong>
+                  {t.home.manualIntroAfter}
                 </p>
 
                 <div className="space-y-1.5">
                   <h3 className="font-mono-code text-[11px] font-bold uppercase tracking-[0.16em] text-[#7BD3E2]">
-                    1. Os Papéis
+                    {t.home.manualSec1Title}
                   </h3>
                   <ul className="space-y-1 pl-3.5 list-disc marker:text-[#56B8C9]">
                     <li>
-                      <strong className="text-white">Civis (a maioria):</strong> todos recebem o <strong className="text-white">mesmo Local Secreto</strong> (entre 30 cenários) e uma <strong className="text-white">Função</strong> específica daquele lugar.
+                      <strong className="text-white">{t.home.manualSec1CiviliansLabel}</strong>
+                      {t.home.manualSec1CiviliansBody}
                     </li>
                     <li>
-                      <strong className="text-[#FF9B93]">Infiltrado (1 jogador):</strong> não sabe qual é o local secreto e precisa descobrir sem ser desmascarado.
+                      <strong className="text-[#FF9B93]">{t.home.manualSec1InfLabel}</strong>
+                      {t.home.manualSec1InfBody}
                     </li>
                   </ul>
                 </div>
 
                 <div className="space-y-1.5">
                   <h3 className="font-mono-code text-[11px] font-bold uppercase tracking-[0.16em] text-[#7BD3E2]">
-                    2. Rodada de Perguntas
+                    {t.home.manualSec2Title}
                   </h3>
                   <ul className="space-y-1 pl-3.5 list-disc marker:text-[#56B8C9]">
                     <li>
-                      O jogo sorteia quem começa perguntando e inicia o cronômetro (<strong className="text-white">5 a 8 minutos</strong>).
+                      {t.home.manualSec2Item1Before}
+                      <strong className="text-white">{t.home.manualSec2Item1Bold}</strong>
+                      {t.home.manualSec2Item1After}
                     </li>
                     <li>
-                      Um jogador faz uma pergunta sobre o lugar para outro (ex.: <em>“Você trabalha aqui ou está visitando?”</em>). Quem responde faz a próxima pergunta para outra pessoa.
+                      {t.home.manualSec2Item2}
+                      <em>{t.home.manualSec2Item2Ex}</em>
+                      {t.home.manualSec2Item2After}
                     </li>
                     <li>
-                      <strong className="text-white">Dica:</strong> Civis devem provar que conhecem o lugar sem entregar o local de bandeja. O Infiltrado deve blefar e acompanhar a aba <strong className="text-white">Locais</strong> para deduzir o cenário.
+                      <strong className="text-white">{t.home.manualSec2TipLabel}</strong>
+                      {t.home.manualSec2TipBody}
                     </li>
                   </ul>
                 </div>
 
                 <div className="space-y-1.5">
                   <h3 className="font-mono-code text-[11px] font-bold uppercase tracking-[0.16em] text-[#7BD3E2]">
-                    3. Rodada de Votação
+                    {t.home.manualSec3Title}
                   </h3>
                   <ul className="space-y-1 pl-3.5 list-disc marker:text-[#56B8C9]">
                     <li>
-                      Quando o tempo chega a <strong className="text-white">00:00</strong> (ou ao abrir votação antes), o jogo <strong className="text-white">não acaba</strong> — abre uma rodada de votação.
+                      {t.home.manualSec3Item1Before}
+                      <strong className="text-white">{t.home.manualSec3Item1Bold1}</strong>
+                      {t.home.manualSec3Item1Mid}
+                      <strong className="text-white">{t.home.manualSec3Item1Bold2}</strong>
+                      {t.home.manualSec3Item1After}
                     </li>
                     <li>
-                      Cada jogador ativo tem <strong className="text-white">2 minutos</strong> para votar em um suspeito ou clicar em <strong className="text-[#7BD3E2]">Votar em Ninguém</strong>. Quem não votar dentro dos 2 minutos vota em <strong className="text-[#7BD3E2]">Ninguém</strong> automaticamente.
+                      {t.home.manualSec3Item2Before}
+                      <strong className="text-white">{t.home.manualSec3Item2Bold1}</strong>
+                      {t.home.manualSec3Item2Mid1}
+                      <strong className="text-[#7BD3E2]">{t.home.manualSec3Item2VoteNobody}</strong>
+                      {t.home.manualSec3Item2Mid2}
+                      <strong className="text-[#7BD3E2]">{t.home.manualSec3Item2Nobody}</strong>
+                      {t.home.manualSec3Item2After}
                     </li>
                     <li>
-                      Uma pessoa <strong className="text-white">só sai</strong> se for a <strong className="text-white">única mais votada</strong> (tendo mais votos que qualquer outro jogador e mais votos que Ninguém).
+                      {t.home.manualSec3Item3Before}
+                      <strong className="text-white">{t.home.manualSec3Item3Bold1}</strong>
+                      {t.home.manualSec3Item3Mid}
+                      <strong className="text-white">{t.home.manualSec3Item3Bold2}</strong>
+                      {t.home.manualSec3Item3After}
                     </li>
                     <li>
-                      Se a <strong className="text-white">maioria votar em Ninguém</strong> (mesmo que uma minoria vote em alguém específico) ou houver <strong className="text-white">empate</strong>, ninguém sai e começa uma nova rodada com o tempo reiniciado.
+                      {t.home.manualSec3Item4Before}
+                      <strong className="text-white">{t.home.manualSec3Item4Bold1}</strong>
+                      {t.home.manualSec3Item4Mid}
+                      <strong className="text-white">{t.home.manualSec3Item4Bold2}</strong>
+                      {t.home.manualSec3Item4After}
                     </li>
                     <li>
-                      Se um <strong className="text-white">Civil inocente</strong> for o mais votado, ele sai da partida (não vota mais) e o jogo continua em uma nova rodada!
+                      {t.home.manualSec3Item5Before}
+                      <strong className="text-white">{t.home.manualSec3Item5Bold}</strong>
+                      {t.home.manualSec3Item5After}
                     </li>
                   </ul>
                 </div>
 
                 <div className="space-y-1.5">
                   <h3 className="font-mono-code text-[11px] font-bold uppercase tracking-[0.16em] text-[#7BD3E2]">
-                    4. Como o Jogo Termina
+                    {t.home.manualSec4Title}
                   </h3>
                   <ul className="space-y-1 pl-3.5 list-disc marker:text-[#56B8C9]">
                     <li>
-                      <strong className="text-[#6FD3A6]">Vitória dos Civis:</strong> quando eliminam o Infiltrado na votação <strong className="text-white">ou</strong> quando o Infiltrado arrisca um local e erra.
+                      <strong className="text-[#6FD3A6]">{t.home.manualSec4CivLabel}</strong>
+                      {t.home.manualSec4CivBody}
                     </li>
                     <li>
-                      <strong className="text-[#FF9B93]">Vitória do Infiltrado:</strong> a qualquer momento (nas perguntas ou na votação), o Infiltrado pode arriscar o local secreto na aba Locais — se acertar, vence imediatamente!
+                      <strong className="text-[#FF9B93]">{t.home.manualSec4InfLabel}</strong>
+                      {t.home.manualSec4InfBody}
                     </li>
                   </ul>
                 </div>
 
                 <div className="space-y-1.5 pt-2 border-t border-[#56B8C9]/14">
                   <h3 className="font-mono-code text-[11px] font-bold uppercase tracking-[0.16em] text-[#F6CE82]">
-                    Modos de Jogo
+                    {t.home.manualModesTitle}
                   </h3>
                   <p>
-                    <strong className="text-white">Online:</strong> crie uma sala, envie o link em <em>Convidar Amigos</em> e cada um vê a carta no próprio celular.
+                    <strong className="text-white">{t.home.manualModeOnlineLabel}</strong>
+                    {t.home.manualModeOnlineBody}
                   </p>
                   <p>
-                    <strong className="text-white">1 Celular (Passa o Celular):</strong> cadastre os nomes no mesmo aparelho, veja as cartas passando o celular e vote na mesa ou em modo secreto.
+                    <strong className="text-white">{t.home.manualModeLocalLabel}</strong>
+                    {t.home.manualModeLocalBody}
                   </p>
                 </div>
               </div>
@@ -322,10 +362,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
           >
             <span className="inline-flex items-center gap-2">
               <Download className="w-4 h-4 text-[#56B8C9]" />
-              Deixar na Tela Principal (iOS / Android)
+              {t.home.installButton}
             </span>
             <span className="font-mono-code text-[10px] uppercase tracking-wider text-[#7BD3E2]">
-              Ver 2 formas
+              {t.home.installButtonBadge}
             </span>
           </button>
         </div>
@@ -337,7 +377,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             type="button"
             onClick={onOpenDeckGallery}
             className="relative w-[244px] h-[366px] group focus:outline-none"
-            title="Ver os 30 locais e cartas do baralho"
+            title={t.home.deckFanTooltip}
           >
             <div
               aria-hidden="true"
@@ -347,7 +387,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div className="absolute inset-0 rounded-2xl overflow-hidden shadow-2xl ring-1 ring-[#56B8C9]/38 -rotate-7 -translate-x-6 translate-y-2 transition-transform duration-500 group-hover:-rotate-11 group-hover:-translate-x-8">
               <img
                 src={cardBackUrl || DEFAULT_CARD_BACK_ART}
-                alt="Verso da carta"
+                alt={t.deck.cardBack}
                 className="w-full h-full object-cover"
               />
             </div>
@@ -356,15 +396,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div className="absolute inset-0 rounded-2xl overflow-hidden shadow-[0_30px_65px_rgba(0,0,0,0.8)] ring-1 ring-[#D8A856]/35 rotate-4 translate-x-4 transition-transform duration-500 group-hover:rotate-7 group-hover:translate-x-7">
               <img
                 src={spyArtUrl || DEFAULT_SPY_ART}
-                alt="Carta do Infiltrado 2:3"
+                alt={t.infiltrator}
                 className="w-full h-full object-cover"
               />
               <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#080D14]/96 via-[#080D14]/55 to-transparent p-4 text-left">
                 <span className="font-mono-code text-[10px] uppercase tracking-[0.2em] text-[#7BD3E2]">
-                  30 Locais · 240 Papéis
+                  {t.home.deckFanBadge}
                 </span>
                 <p className="font-display text-sm font-semibold text-[#EDF2F4] mt-0.5">
-                  Ver baralho completo →
+                  {t.home.deckFanCta}
                 </p>
               </div>
             </div>
@@ -374,10 +414,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       {/* Footer */}
       <footer className="pt-4 border-t border-[#56B8C9]/12 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#93A6B8]/80">
-        <span>30 locais ilustrados · 240 papéis · Otimizado para celular</span>
-        <span className="font-mono-code text-[#7BD3E2]/85">
-          Salas Online · 1 Celular
-        </span>
+        <span>{t.home.footerLeft}</span>
+        <span className="font-mono-code text-[#7BD3E2]/85">{t.home.footerRight}</span>
       </footer>
 
       <InstallAppModal

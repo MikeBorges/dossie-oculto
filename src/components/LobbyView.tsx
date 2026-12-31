@@ -19,6 +19,8 @@ import {
   LOCATIONS,
   PRINCIPAL_LOCATION_IDS,
 } from '../data/locations';
+import { LanguageSwitcher, useLanguage } from '../i18n/LanguageContext';
+import { getLocalizedLocation } from '../i18n/locationsI18n';
 import type { RoomConnectionStatus } from '../lib/realtimeRoom';
 import type { Player, RoomState, TransportMode } from '../types/game';
 
@@ -60,6 +62,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   onRemoveBot,
   onLeaveRoom,
 }) => {
+  const { lang, t } = useLanguage();
   const [copiedType, setCopiedType] = useState<'code' | 'link' | null>(null);
   const [showLocationsConfig, setShowLocationsConfig] = useState(false);
 
@@ -80,11 +83,11 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const shareUrl = `${window.location.origin}${window.location.pathname}?sala=${roomState.code}`;
 
   const handleInviteShare = async () => {
-    const shareText = `Bora jogar Dossiê Oculto! Entre na minha sala ${roomState.code}:`;
+    const shareText = t.lobby.shareText(roomState.code);
     if (typeof navigator.share === 'function') {
       try {
         await navigator.share({
-          title: `Dossiê Oculto · Sala ${roomState.code}`,
+          title: t.lobby.shareTitle(roomState.code),
           text: shareText,
           url: shareUrl,
         });
@@ -108,26 +111,29 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0E1622] border border-[#56B8C9]/18 text-xs font-medium text-[#93A6B8] hover:text-[#EDF2F4]"
         >
           <LogOut className="w-3.5 h-3.5" />
-          Sair
+          {t.lobby.leave}
         </button>
 
-        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0E1622] border border-[#56B8C9]/20 text-[11px] text-[#93A6B8]">
-          <span
-            className={`w-2 h-2 rounded-full ${
-              connectionStatus === 'error'
-                ? 'bg-[#C9433B]'
+        <div className="flex items-center gap-2">
+          <LanguageSwitcher compact />
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0E1622] border border-[#56B8C9]/20 text-[11px] text-[#93A6B8]">
+            <span
+              className={`w-2 h-2 rounded-full ${
+                connectionStatus === 'error'
+                  ? 'bg-[#C9433B]'
+                  : transportMode === 'supabase'
+                    ? 'bg-[#4B9B78]'
+                    : 'bg-[#D8A856]'
+              }`}
+            />
+            <span className="hidden sm:inline">
+              {connectionStatus === 'error'
+                ? t.lobby.reconnecting
                 : transportMode === 'supabase'
-                  ? 'bg-[#4B9B78]'
-                  : 'bg-[#D8A856]'
-            }`}
-          />
-          <span>
-            {connectionStatus === 'error'
-              ? 'Reconectando'
-              : transportMode === 'supabase'
-                ? 'Sala Online'
-                : 'Modo Local'}
-          </span>
+                  ? t.lobby.roomOnline
+                  : t.lobby.localMode}
+            </span>
+          </div>
         </div>
       </header>
 
@@ -136,7 +142,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <p className="font-mono-code text-[10px] uppercase tracking-[0.26em] text-[#7BD3E2]">
-              Código da Sala Online
+              {t.lobby.roomCodeLabel}
             </p>
             <div className="flex items-center gap-3 mt-1">
               <h1
@@ -147,9 +153,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               </h1>
             </div>
             <p className="text-xs text-[#93A6B8] mt-1.5">
-              {transportMode === 'supabase'
-                ? 'Envie o convite ou o código para seus amigos entrarem pelo celular.'
-                : 'Modo local ativo: abra outra aba neste navegador com este código ou conecte o Supabase.'}
+              {transportMode === 'supabase' ? t.lobby.roomHintOnline : t.lobby.roomHintLocal}
             </p>
           </div>
 
@@ -161,7 +165,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#3899AB] to-[#56B8C9] text-xs font-bold text-[#071018] hover:brightness-110"
             >
               <Share2 className="w-3.5 h-3.5" />
-              Convidar Amigos
+              {t.lobby.inviteFriends}
             </button>
             <button
               id="btn-copy-link"
@@ -174,7 +178,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               ) : (
                 <Copy className="w-3.5 h-3.5 text-[#D8A856]" />
               )}
-              {copiedType === 'link' ? 'Link copiado' : 'Copiar Link'}
+              {copiedType === 'link' ? t.lobby.linkCopied : t.lobby.copyLink}
             </button>
             <button
               id="btn-copy-code"
@@ -187,7 +191,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               ) : (
                 <Copy className="w-3.5 h-3.5 text-[#56B8C9]" />
               )}
-              {copiedType === 'code' ? 'Copiado' : 'Código'}
+              {copiedType === 'code' ? t.lobby.codeCopied : t.lobby.copyCode}
             </button>
           </div>
         </div>
@@ -207,12 +211,20 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             <div className="flex items-center gap-2">
               <Users className="w-4 h-4 text-[#56B8C9]" />
               <h2 className="font-display text-lg font-semibold text-[#EDF2F4]">
-                Agentes na Sala
+                {t.lobby.playersTitle(players.length)}
               </h2>
             </div>
-            <span className="font-mono-code text-xs text-[#7BD3E2] bg-[#080D14] px-2.5 py-1 rounded-lg border border-[#56B8C9]/18">
-              {players.length} / 10
-            </span>
+            {isHost && players.length < 10 && (
+              <button
+                id="btn-add-bot"
+                type="button"
+                onClick={onAddBot}
+                className="px-2.5 py-1.5 rounded-lg bg-[#142030] border border-[#56B8C9]/22 text-[11px] font-medium text-[#7BD3E2] hover:border-[#56B8C9]/55 inline-flex items-center gap-1"
+              >
+                <Bot className="w-3.5 h-3.5" />
+                + {t.lobby.addTestBot}
+              </button>
+            )}
           </div>
 
           <ul className="space-y-2 flex-1">
@@ -243,16 +255,16 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                         {p.name}
                         {isMe && (
                           <span className="ml-1.5 text-[11px] font-normal text-[#93A6B8]">
-                            (você)
+                            ({t.lobby.you})
                           </span>
                         )}
                       </p>
                       <p className="text-[11px] text-[#93A6B8]/80">
                         {isPlayerHost
-                          ? 'Anfitrião da sala'
+                          ? t.lobby.host
                           : p.isBot
-                            ? 'Agente simulado (teste)'
-                            : 'Conectado'}
+                            ? t.lobby.testBot
+                            : t.lobby.roomOnline}
                       </p>
                     </div>
                   </div>
@@ -261,14 +273,14 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                     {isPlayerHost && (
                       <span className="inline-flex items-center gap-1 font-mono-code text-[10px] uppercase tracking-wider text-[#D8A856] bg-[#D8A856]/15 border border-[#D8A856]/25 px-2 py-1 rounded">
                         <Crown className="w-3 h-3" />
-                        Host
+                        {t.lobby.host}
                       </span>
                     )}
                     {isHost && p.isBot && (
                       <button
                         type="button"
                         onClick={() => onRemoveBot(p.id)}
-                        aria-label={`Remover ${p.name}`}
+                        aria-label={t.lobby.removeAria(p.name)}
                         className="p-1.5 rounded-lg text-[#93A6B8]/70 hover:text-[#EB7B73] hover:bg-[#142030]"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -279,18 +291,6 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               );
             })}
           </ul>
-
-          {isHost && players.length < 10 && (
-            <button
-              id="btn-add-bot"
-              type="button"
-              onClick={onAddBot}
-              className="mt-4 w-full py-2.5 px-3 rounded-xl bg-[#142030] border border-[#56B8C9]/18 text-xs font-medium text-[#93A6B8] hover:text-[#EDF2F4] hover:border-[#56B8C9]/45 inline-flex items-center justify-center gap-1.5 transition-colors"
-            >
-              <Bot className="w-3.5 h-3.5 text-[#56B8C9]" />
-              Adicionar agente de teste (para testar sozinho)
-            </button>
-          )}
         </section>
 
         {/* Match Settings & Start CTA */}
@@ -301,7 +301,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               <div className="flex items-center gap-2 mb-2.5">
                 <Clock className="w-4 h-4 text-[#56B8C9]" />
                 <h2 className="font-display text-base font-semibold text-[#EDF2F4]">
-                  Timer da Rodada
+                  {t.lobby.roundTimer}
                 </h2>
               </div>
               <div className="grid grid-cols-4 gap-1.5">
@@ -335,10 +335,13 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               >
                 <div>
                   <h3 className="font-display text-base font-semibold text-[#EDF2F4]">
-                    Cenários da Partida
+                    {t.lobby.roundConfig}
                   </h3>
                   <p className="text-xs text-[#93A6B8] mt-0.5">
-                    {roomState.enabledLocationIds.length} de {LOCATIONS.length} locais ativos
+                    {t.lobby.activeScenarios(
+                      roomState.enabledLocationIds.length,
+                      LOCATIONS.length
+                    )}
                   </p>
                 </div>
                 {showLocationsConfig ? (
@@ -357,26 +360,27 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                         onClick={() => onSelectLocations(ALL_LOCATION_IDS)}
                         className="px-2.5 py-1 rounded-lg bg-[#142030] border border-[#56B8C9]/22 text-[11px] font-medium text-[#7BD3E2] hover:border-[#56B8C9]/55"
                       >
-                        Todos (30)
+                        {t.lobby.packAll(ALL_LOCATION_IDS.length)}
                       </button>
                       <button
                         type="button"
                         onClick={() => onSelectLocations(PRINCIPAL_LOCATION_IDS)}
                         className="px-2.5 py-1 rounded-lg bg-[#142030] border border-[#56B8C9]/16 text-[11px] font-medium text-[#EDF2F4] hover:border-[#56B8C9]/45"
                       >
-                        21 Principais
+                        {t.lobby.packMain(PRINCIPAL_LOCATION_IDS.length)}
                       </button>
                       <button
                         type="button"
                         onClick={() => onSelectLocations(EXPANSAO_LOCATION_IDS)}
                         className="px-2.5 py-1 rounded-lg bg-[#142030] border border-[#D8A856]/22 text-[11px] font-medium text-[#D8A856] hover:border-[#D8A856]/55"
                       >
-                        +9 Expansão
+                        {t.lobby.packExpansion(EXPANSAO_LOCATION_IDS.length)}
                       </button>
                     </div>
                   )}
                   <div className="max-h-52 overflow-y-auto space-y-1 pr-1">
-                    {LOCATIONS.map((loc) => {
+                    {LOCATIONS.map((baseLoc) => {
+                      const loc = getLocalizedLocation(baseLoc, lang);
                       const active = enabledSet.has(loc.id);
                       return (
                         <button
@@ -390,12 +394,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                               : 'bg-[#080D14]/40 text-[#93A6B8]/40 line-through'
                           }`}
                         >
-                          <span className="truncate">
-                            <span className="font-mono-code text-[10px] text-[#56B8C9] mr-1.5">
-                              {String(loc.number).padStart(2, '0')}
-                            </span>
-                            {loc.name}
-                          </span>
+                          <span className="truncate">{loc.name}</span>
                           <span
                             className={`w-2 h-2 rounded-full shrink-0 ${
                               active ? 'bg-[#4B9B78]' : 'bg-[#EDF2F4]/15'
@@ -426,22 +425,22 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                   }`}
                 >
                   <Play className="w-4 h-4 fill-current" />
-                  Sortear Papéis e Iniciar
+                  {t.lobby.startGame}
                 </button>
                 {!canStart && (
                   <p className="text-[11px] text-[#93A6B8] text-center mt-2.5 leading-relaxed">
-                    Mínimo de <strong className="text-[#EDF2F4]">3 jogadores</strong> para sortear o Infiltrado. Convide amigos ou adicione agentes de teste ao lado.
+                    {t.lobby.minPlayersBefore}
+                    <strong className="text-[#EDF2F4]">{t.lobby.minPlayersBold}</strong>
+                    {t.lobby.minPlayersAfter}
                   </p>
                 )}
               </>
             ) : (
               <div className="text-center py-2">
                 <p className="font-display text-base font-semibold text-[#EDF2F4]">
-                  Aguardando o anfitrião
+                  {t.lobby.waitingHost}
                 </p>
-                <p className="text-xs text-[#93A6B8] mt-1">
-                  Assim que o anfitrião iniciar, sua carta secreta 2:3 aparecerá aqui.
-                </p>
+                <p className="text-xs text-[#93A6B8] mt-1">{t.lobby.waitingHostDesc}</p>
               </div>
             )}
           </div>

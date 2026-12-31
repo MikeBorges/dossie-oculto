@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Eye, EyeOff, Hand, ShieldAlert } from 'lucide-react';
 import { LOCATION_BY_ID, SPY_CARD_ID, CARD_BACK_ID } from '../data/locations';
+import { useLanguage } from '../i18n/LanguageContext';
+import { getLocalizedAssignment, getLocalizedLocation } from '../i18n/locationsI18n';
 import type { RoleAssignment } from '../types/game';
 import { LocationPosterArt } from './LocationPosterArt';
 
@@ -15,12 +17,15 @@ export const SecretCard: React.FC<SecretCardProps> = ({
   customArtUrls,
   onSpyGuessClick,
 }) => {
+  const { lang, t } = useLanguage();
   const [holdMode, setHoldMode] = useState(false);
   const [isHolding, setIsHolding] = useState(false);
   const [isToggledOpen, setIsToggledOpen] = useState(false);
 
   const isRevealed = holdMode ? isHolding : isToggledOpen;
-  const location = assignment.locationId ? LOCATION_BY_ID[assignment.locationId] : null;
+  const baseLoc = assignment.locationId ? LOCATION_BY_ID[assignment.locationId] : null;
+  const location = baseLoc ? getLocalizedLocation(baseLoc, lang) : null;
+  const localizedRole = getLocalizedAssignment(assignment, lang);
 
   const handlePointerDown = (e: React.PointerEvent) => {
     if (!holdMode) return;
@@ -61,7 +66,7 @@ export const SecretCard: React.FC<SecretCardProps> = ({
           role="button"
           tabIndex={0}
           aria-pressed={isRevealed}
-          aria-label={isRevealed ? 'Ocultar carta secreta' : 'Virar e revelar carta secreta'}
+          aria-label={isRevealed ? t.card.hideAria : t.card.revealAria}
           onPointerDown={handlePointerDown}
           onPointerUp={handlePointerEnd}
           onPointerCancel={handlePointerEnd}
@@ -86,7 +91,7 @@ export const SecretCard: React.FC<SecretCardProps> = ({
               <div className="absolute inset-0 bg-gradient-to-t from-[#05080E] via-transparent to-[#05080E]/60 flex flex-col justify-between p-4">
                 <div className="flex items-center justify-between">
                   <span className="font-mono-code text-[11px] font-bold uppercase tracking-[0.18em] text-[#9CE7F5] bg-[#060B12]/95 border border-[#56B8C9]/45 px-3 py-1 rounded-md shadow">
-                    Dossiê Lacrado
+                    {t.card.sealedDossier}
                   </span>
                   <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-[#060B12]/92 border border-[#56B8C9]/40 text-[#9CE7F5]">
                     <EyeOff className="w-4 h-4" />
@@ -95,12 +100,10 @@ export const SecretCard: React.FC<SecretCardProps> = ({
 
                 <div className="bg-[#060B12]/96 rounded-xl px-4 py-3.5 text-center border border-[#56B8C9]/40 shadow-xl">
                   <p className="font-display text-lg font-bold text-white leading-tight">
-                    {holdMode ? 'Segure para ver' : 'Toque para virar'}
+                    {holdMode ? t.card.holdToSee : t.card.tapToFlip}
                   </p>
                   <p className="text-xs font-medium text-[#D5E3EC] mt-1">
-                    {holdMode
-                      ? 'Vira de volta ao soltar o dedo'
-                      : 'Apenas você deve ver esta carta'}
+                    {holdMode ? t.card.releaseToHideHint : t.card.onlyYouHint}
                   </p>
                 </div>
               </div>
@@ -123,19 +126,19 @@ export const SecretCard: React.FC<SecretCardProps> = ({
                   <div className="flex items-center justify-between">
                     <span className="inline-flex items-center gap-1.5 font-mono-code text-[11px] font-bold uppercase tracking-[0.16em] bg-[#C93830] text-white px-3 py-1 rounded-md shadow-lg">
                       <ShieldAlert className="w-3.5 h-3.5" />
-                      Identidade Secreta
+                      {t.card.secretIdentity}
                     </span>
                   </div>
 
                   <div className="bg-[#0C0506]/96 rounded-xl p-4 border border-[#E2554D]/55 shadow-2xl text-left">
                     <p className="font-mono-code text-[11px] font-bold uppercase tracking-[0.18em] text-[#FF9B93]">
-                      Você é o
+                      {t.card.youAreThe}
                     </p>
                     <h3 className="font-display text-2xl sm:text-[26px] font-bold text-white tracking-tight leading-tight mt-0.5">
-                      Infiltrado
+                      {t.infiltrator}
                     </h3>
                     <p className="text-[13px] font-medium text-[#F5E8E7] leading-snug mt-2">
-                      {assignment.roleDescription}
+                      {localizedRole.description}
                     </p>
                   </div>
                 </div>
@@ -143,13 +146,13 @@ export const SecretCard: React.FC<SecretCardProps> = ({
                 <div className="absolute inset-0 bg-gradient-to-t from-[#050910] via-[#050910]/25 to-[#050910]/60 flex flex-col justify-between p-3.5">
                   <div className="flex items-center justify-end">
                     <span className="font-mono-code text-[11px] font-bold uppercase tracking-[0.14em] bg-[#060B12]/95 border border-[#E5B869]/45 text-[#F6CE82] px-2.5 py-1 rounded-md shadow">
-                      Civil
+                      {t.civilian}
                     </span>
                   </div>
 
                   <div className="bg-[#060B12]/96 rounded-xl p-3.5 sm:p-4 border border-[#56B8C9]/45 shadow-2xl text-left">
                     <p className="font-mono-code text-[11px] font-bold uppercase tracking-[0.16em] text-[#F6CE82]">
-                      Local Secreto
+                      {t.card.secretLocation}
                     </p>
                     <h3 className="font-display text-xl font-bold text-white leading-tight mt-0.5">
                       {location?.name}
@@ -157,14 +160,14 @@ export const SecretCard: React.FC<SecretCardProps> = ({
 
                     <div className="mt-2.5 pt-2.5 border-t border-[#56B8C9]/28">
                       <p className="font-mono-code text-[11px] font-bold uppercase tracking-[0.16em] text-[#9CE7F5]">
-                        Sua Função
+                        {t.card.yourRole}
                       </p>
                       <p className="text-base font-bold text-white mt-0.5 leading-snug">
-                        {assignment.role}
+                        {localizedRole.role}
                       </p>
-                      {assignment.roleDescription && (
+                      {localizedRole.description && (
                         <p className="text-[13px] font-medium text-[#E5EFF6] leading-snug mt-1">
-                          {assignment.roleDescription}
+                          {localizedRole.description}
                         </p>
                       )}
                     </div>
@@ -195,12 +198,12 @@ export const SecretCard: React.FC<SecretCardProps> = ({
           {isRevealed ? (
             <>
               <EyeOff className="w-4 h-4" />
-              {holdMode ? 'Solte para ocultar' : 'Ocultar minha carta'}
+              {holdMode ? t.card.releaseToHide : t.card.hideMyCard}
             </>
           ) : (
             <>
               {holdMode ? <Hand className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              {holdMode ? 'Segurar para ver carta' : 'Ver minha carta'}
+              {holdMode ? t.card.holdToSeeCard : t.card.seeMyCard}
             </>
           )}
         </button>
@@ -225,12 +228,12 @@ export const SecretCard: React.FC<SecretCardProps> = ({
             {holdMode ? (
               <>
                 <Eye className="w-3.5 h-3.5 text-[#56B8C9]" />
-                Usar toque simples
+                {t.card.useSimpleTap}
               </>
             ) : (
               <>
                 <Hand className="w-3.5 h-3.5 text-[#F6CE82]" />
-                Modo segurar
+                {t.card.holdMode}
               </>
             )}
           </button>
@@ -242,7 +245,7 @@ export const SecretCard: React.FC<SecretCardProps> = ({
               onClick={onSpyGuessClick}
               className="text-xs font-bold text-[#FF9B93] hover:text-white whitespace-nowrap transition-colors"
             >
-              Arriscar local →
+              {t.card.guessLocationArrow}
             </button>
           )}
         </div>

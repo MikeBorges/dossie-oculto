@@ -129,6 +129,7 @@ export function App() {
         result: {
           winner: isCorrect ? 'spy' : 'civilians',
           guessedLocationId: locationId,
+          isCorrectGuess: isCorrect,
           endedAt: Date.now(),
           reason: isCorrect
             ? `O Infiltrado acertou o local secreto (${guessedLoc?.name ?? locationId})!`
@@ -262,6 +263,7 @@ export function App() {
         autoNobodyCount > 0
           ? {
               ...baseOutcome,
+              autoNobodyCount,
               summary: `${baseOutcome.summary} (${autoNobodyCount} ${
                 autoNobodyCount === 1
                   ? 'jogador não votou nos 2 min e foi para Ninguém'
@@ -283,6 +285,7 @@ export function App() {
             winner: 'civilians',
             accusedPlayerId: outcome.eliminatedPlayerId,
             reason: outcome.summary,
+            outcome,
             endedAt: Date.now(),
           },
           updatedAt: Date.now(),

@@ -34,6 +34,7 @@ export interface RoleAssignment {
   playerId: string;
   isSpy: boolean;
   locationId: string | null;
+  roleIndex?: number;
   role: string;
   roleDescription: string;
 }
@@ -42,6 +43,9 @@ export interface VoteOutcome {
   type: 'eliminated_civilian' | 'eliminated_spy' | 'nobody_won' | 'tie' | 'no_votes';
   eliminatedPlayerId?: string;
   eliminatedPlayerName?: string;
+  topCandidateName?: string;
+  tiedNames?: [string, string];
+  autoNobodyCount?: number;
   nobodyVotes: number;
   topPlayerVotes: number;
   totalVotes: number;
@@ -55,6 +59,8 @@ export interface RoundResult {
   reason: string;
   accusedPlayerId?: string;
   guessedLocationId?: string;
+  isCorrectGuess?: boolean;
+  outcome?: VoteOutcome;
   endedAt: number;
 }
 

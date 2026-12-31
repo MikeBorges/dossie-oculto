@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Search,
   LayoutGrid,
@@ -9,7 +9,8 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { LOCATIONS } from '../data/locations';
-import type { LocationScenario } from '../types/game';
+import { useLanguage } from '../i18n/LanguageContext';
+import { getLocalizedLocation, type LocalizedLocation } from '../i18n/locationsI18n';
 import { LocationPosterArt } from './LocationPosterArt';
 
 interface LocationsPanelProps {
@@ -27,24 +28,46 @@ export const LocationsPanel: React.FC<LocationsPanelProps> = ({
   canSpyGuess,
   onSpyGuessLocation,
 }) => {
+  const { lang, t } = useLanguage();
   const [search, setSearch] = useState('');
   const [viewMode, setViewMode] = useState<'list' | 'cards'>('cards');
   const [ruledOut, setRuledOut] = useState<Record<string, boolean>>({});
-  const [inspectLocation, setInspectLocation] = useState<LocationScenario | null>(null);
+  const [inspectLocationId, setInspectLocationId] = useState<string | null>(null);
   const [guessMode, setGuessMode] = useState(false);
-  const [confirmGuessLoc, setConfirmGuessLoc] = useState<LocationScenario | null>(null);
+  const [confirmGuessLocId, setConfirmGuessLocId] = useState<string | null>(null);
 
-  const activeSet = new Set(enabledLocationIds);
-  const activeLocations = LOCATIONS.filter((loc) => activeSet.has(loc.id));
-  const filtered = activeLocations.filter((loc) => {
-    if (!search.trim()) return true;
-    const q = search.toLowerCase();
-    return (
-      loc.name.toLowerCase().includes(q) ||
-      loc.category.toLowerCase().includes(q) ||
-      String(loc.number) === q.trim()
+  const activeLocations = useMemo(() => {
+    const activeSet = new Set(enabledLocationIds);
+    return LOCATIONS.filter((loc) => activeSet.has(loc.id)).map((loc) =>
+      getLocalizedLocation(loc, lang)
     );
-  });
+  }, [enabledLocationIds, lang]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return activeLocations;
+    return activeLocations.filter(
+      (loc) =>
+        loc.name.toLowerCase().includes(q) ||
+        loc.categoryLabel.toLowerCase().includes(q)
+    );
+  }, [activeLocations, search]);
+
+  const inspectLocation: LocalizedLocation | null = useMemo(
+    () =>
+      inspectLocationId
+        ? activeLocations.find((l) => l.id === inspectLocationId) ?? null
+        : null,
+    [activeLocations, inspectLocationId]
+  );
+
+  const confirmGuessLoc: LocalizedLocation | null = useMemo(
+    () =>
+      confirmGuessLocId
+        ? activeLocations.find((l) => l.id === confirmGuessLocId) ?? null
+        : null,
+    [activeLocations, confirmGuessLocId]
+  );
 
   const ruledOutCount = Object.values(ruledOut).filter(Boolean).length;
 
@@ -58,10 +81,10 @@ export const LocationsPanel: React.FC<LocationsPanelProps> = ({
       <div className="flex items-center justify-between gap-2 mb-3">
         <div>
           <h2 className="font-display text-lg font-semibold text-[#EDF2F4]">
-            Locais Possíveis ({activeLocations.length})
+            {t.locations.title} ({activeLocations.length})
           </h2>
           <p className="text-xs text-[#93A6B8]">
-            Toque em um local para riscá-lo das suas anotações.
+            {guessMode ? t.locations.subtitleGuess : t.locations.subtitleNormal}
           </p>
         </div>
 
@@ -69,7 +92,7 @@ export const LocationsPanel: React.FC<LocationsPanelProps> = ({
           <button
             type="button"
             onClick={() => setViewMode('list')}
-            aria-label="Visualizar em lista"
+            aria-label={t.locations.listViewAria}
             className={`p-1.5 rounded-lg transition-colors ${
               viewMode === 'list'
                 ? 'bg-[#142030] text-[#7BD3E2]'
@@ -81,7 +104,7 @@ export const LocationsPanel: React.FC<LocationsPanelProps> = ({
           <button
             type="button"
             onClick={() => setViewMode('cards')}
-            aria-label="Visualizar cartas 2:3"
+            aria-label={t.locations.cardsViewAria}
             className={`p-1.5 rounded-lg transition-colors ${
               viewMode === 'cards'
                 ? 'bg-[#142030] text-[#7BD3E2]'
@@ -93,17 +116,15 @@ export const LocationsPanel: React.FC<LocationsPanelProps> = ({
         </div>
       </div>
 
-      {/* Spy Guess Action Banner */}
+      {/* Infiltrado Guess Action Banner */}
       {isSpy && canSpyGuess && (
         <div className="mb-3 rounded-xl bg-[#C9433B]/15 border border-[#C9433B]/40 p-3 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs font-semibold text-[#EDF2F4]">
-              {guessMode ? 'Selecione o local secreto abaixo' : 'Descobriu onde estão?'}
+              {guessMode ? t.locations.selectSecretBelow : t.locations.figuredItOut}
             </p>
             <p className="text-[11px] text-[#C7B7B5]">
-              {guessMode
-                ? 'Acertou: você vence na hora. Errou: civis vencem.'
-                : 'Como Infiltrado, você pode arriscar 1 palpite para vencer imediatamente.'}
+              {guessMode ? t.locations.guessHintActive : t.locations.guessHintIdle}
             </p>
           </div>
           <button
@@ -117,7 +138,7 @@ export const LocationsPanel: React.FC<LocationsPanelProps> = ({
             }`}
           >
             <Crosshair className="w-3.5 h-3.5" />
-            {guessMode ? 'Cancelar' : 'Arriscar Local'}
+            {guessMode ? t.locations.cancel : t.locations.guessLocation}
           </button>
         </div>
       )}
@@ -130,7 +151,7 @@ export const LocationsPanel: React.FC<LocationsPanelProps> = ({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar local..."
+            placeholder={t.locations.searchPlaceholder}
             className="w-full rounded-xl bg-[#080D14] border border-[#56B8C9]/18 pl-9 pr-3 py-2 text-sm text-[#EDF2F4] placeholder:text-[#93A6B8]/45 focus:outline-none focus:border-[#56B8C9]"
           />
         </div>
@@ -138,7 +159,7 @@ export const LocationsPanel: React.FC<LocationsPanelProps> = ({
           <button
             type="button"
             onClick={() => setRuledOut({})}
-            title="Limpar marcações"
+            title={t.locations.clearMarks(ruledOutCount)}
             className="p-2 rounded-xl bg-[#080D14] border border-[#56B8C9]/18 text-[#93A6B8] hover:text-[#EDF2F4]"
           >
             <RotateCcw className="w-4 h-4" />
@@ -147,7 +168,11 @@ export const LocationsPanel: React.FC<LocationsPanelProps> = ({
       </div>
 
       {/* Locations List or 2:3 Cards Grid */}
-      {viewMode === 'list' ? (
+      {filtered.length === 0 ? (
+        <p className="text-xs text-[#93A6B8] text-center py-6">
+          {t.locations.noResults(search)}
+        </p>
+      ) : viewMode === 'list' ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {filtered.map((loc) => {
             const isMarked = Boolean(ruledOut[loc.id]);
@@ -165,13 +190,10 @@ export const LocationsPanel: React.FC<LocationsPanelProps> = ({
                 <button
                   type="button"
                   onClick={() =>
-                    guessMode ? setConfirmGuessLoc(loc) : toggleRuledOut(loc.id)
+                    guessMode ? setConfirmGuessLocId(loc.id) : toggleRuledOut(loc.id)
                   }
                   className="flex-1 flex items-center gap-2.5 text-left min-w-0"
                 >
-                  <span className="font-mono-code text-[11px] text-[#7BD3E2] shrink-0 w-5">
-                    {String(loc.number).padStart(2, '0')}
-                  </span>
                   <span
                     className={`text-sm font-medium truncate ${
                       isMarked && !guessMode
@@ -185,8 +207,8 @@ export const LocationsPanel: React.FC<LocationsPanelProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setInspectLocation(loc)}
-                  aria-label={`Ver carta 2:3 de ${loc.name}`}
+                  onClick={() => setInspectLocationId(loc.id)}
+                  aria-label={t.locations.viewRolesAria}
                   className="p-1.5 rounded-lg text-[#93A6B8]/75 hover:text-[#7BD3E2] hover:bg-[#142030] shrink-0"
                 >
                   <Eye className="w-3.5 h-3.5" />
@@ -203,14 +225,14 @@ export const LocationsPanel: React.FC<LocationsPanelProps> = ({
               <div
                 key={loc.id}
                 onClick={() =>
-                  guessMode ? setConfirmGuessLoc(loc) : toggleRuledOut(loc.id)
+                  guessMode ? setConfirmGuessLocId(loc.id) : toggleRuledOut(loc.id)
                 }
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    if (guessMode) setConfirmGuessLoc(loc);
+                    if (guessMode) setConfirmGuessLocId(loc.id);
                     else toggleRuledOut(loc.id);
                   }
                 }}
@@ -231,9 +253,9 @@ export const LocationsPanel: React.FC<LocationsPanelProps> = ({
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    setInspectLocation(loc);
+                    setInspectLocationId(loc.id);
                   }}
-                  aria-label={`Ampliar ${loc.name}`}
+                  aria-label={t.locations.viewRolesAria}
                   className="absolute top-2 right-2 p-1.5 rounded-lg bg-[#080D14]/85 border border-[#56B8C9]/25 text-[#EDF2F4]/90 hover:text-[#7BD3E2]"
                 >
                   <Eye className="w-3.5 h-3.5" />
@@ -248,7 +270,7 @@ export const LocationsPanel: React.FC<LocationsPanelProps> = ({
       {inspectLocation && (
         <div
           className="fixed inset-0 z-50 bg-black/84 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setInspectLocation(null)}
+          onClick={() => setInspectLocationId(null)}
         >
           <div
             className="w-full max-w-sm deco-panel rounded-2xl overflow-hidden shadow-2xl max-h-[90dvh] flex flex-col"
@@ -261,8 +283,8 @@ export const LocationsPanel: React.FC<LocationsPanelProps> = ({
               />
               <button
                 type="button"
-                onClick={() => setInspectLocation(null)}
-                aria-label="Fechar"
+                onClick={() => setInspectLocationId(null)}
+                aria-label={t.locations.close}
                 className="absolute top-3 right-3 p-2 rounded-full bg-[#080D14]/85 border border-[#56B8C9]/25 text-[#EDF2F4]"
               >
                 <X className="w-4 h-4" />
@@ -270,7 +292,7 @@ export const LocationsPanel: React.FC<LocationsPanelProps> = ({
             </div>
             <div className="p-4 flex-1 overflow-y-auto">
               <p className="font-mono-code text-[10px] uppercase tracking-[0.2em] text-[#7BD3E2]">
-                Cenário #{String(inspectLocation.number).padStart(2, '0')} · {inspectLocation.category}
+                {inspectLocation.categoryLabel}
               </p>
               <h3 className="font-display text-xl font-bold text-[#EDF2F4] mt-0.5">
                 {inspectLocation.name}
@@ -279,7 +301,7 @@ export const LocationsPanel: React.FC<LocationsPanelProps> = ({
 
               <div className="mt-3 pt-3 border-t border-[#56B8C9]/16">
                 <p className="font-mono-code text-[10px] uppercase tracking-wider text-[#D8A856] mb-2">
-                  8 Funções neste local
+                  {t.locations.rolesPossible(inspectLocation.roles.length)}
                 </p>
                 <ul className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
                   {inspectLocation.roles.map((role) => (
@@ -298,45 +320,45 @@ export const LocationsPanel: React.FC<LocationsPanelProps> = ({
         </div>
       )}
 
-      {/* Spy Guess Confirmation Dialog */}
+      {/* Infiltrado Guess Confirmation Dialog */}
       {confirmGuessLoc && (
         <div
           className="fixed inset-0 z-50 bg-black/82 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setConfirmGuessLoc(null)}
+          onClick={() => setConfirmGuessLocId(null)}
         >
           <div
             className="w-full max-w-sm deco-panel rounded-2xl p-5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <p className="font-mono-code text-[10px] uppercase tracking-[0.2em] text-[#EB7B73]">
-              Palpite Definitivo do Infiltrado
+              {t.locations.confirmModalEyebrow}
             </p>
             <h3 className="font-display text-xl font-bold text-[#EDF2F4] mt-1">
               {confirmGuessLoc.name}?
             </h3>
             <p className="text-xs text-[#93A6B8] mt-2 leading-relaxed">
-              A partida será encerrada imediatamente para todos os jogadores. Se este for o local secreto, o Infiltrado vence. Caso contrário, os Civis vencem.
+              {t.locations.confirmModalBody}
             </p>
 
             <div className="flex items-center justify-end gap-2.5 mt-5">
               <button
                 type="button"
-                onClick={() => setConfirmGuessLoc(null)}
+                onClick={() => setConfirmGuessLocId(null)}
                 className="px-4 py-2.5 rounded-xl bg-[#142030] text-[#EDF2F4] text-xs font-semibold"
               >
-                Voltar
+                {t.locations.back}
               </button>
               <button
                 type="button"
                 onClick={() => {
                   const id = confirmGuessLoc.id;
-                  setConfirmGuessLoc(null);
+                  setConfirmGuessLocId(null);
                   setGuessMode(false);
                   onSpyGuessLocation(id);
                 }}
                 className="px-4 py-2.5 rounded-xl bg-[#C9433B] text-[#EDF2F4] text-xs font-semibold hover:bg-[#D85048]"
               >
-                Confirmar palpite
+                {t.locations.confirmGuess}
               </button>
             </div>
           </div>

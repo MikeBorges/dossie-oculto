@@ -125,11 +125,11 @@ export function startNewRound(state: RoomState, players: Player[]): RoomState {
 
   const shuffledPlayers = shuffleArray(players);
   const spy = shuffledPlayers[0];
-  const shuffledRoles = shuffleArray(location.roles);
+  const shuffledRoleIndices = shuffleArray(location.roles.map((_, i) => i));
   const firstPlayer = players[secureRandomInt(players.length)];
 
   const assignments: Record<string, RoleAssignment> = {};
-  let roleIndex = 0;
+  let roleCursor = 0;
 
   for (const player of players) {
     if (player.id === spy.id) {
@@ -142,15 +142,17 @@ export function startNewRound(state: RoomState, players: Player[]): RoomState {
           'Você não sabe o local. Ouça as perguntas, disfarce suas respostas e descubra onde todos estão.',
       };
     } else {
-      const pickedRole = shuffledRoles[roleIndex % shuffledRoles.length];
+      const idx = shuffledRoleIndices[roleCursor % shuffledRoleIndices.length];
+      const pickedRole = location.roles[idx];
       assignments[player.id] = {
         playerId: player.id,
         isSpy: false,
         locationId: location.id,
+        roleIndex: idx,
         role: pickedRole.name,
         roleDescription: pickedRole.description,
       };
-      roleIndex += 1;
+      roleCursor += 1;
     }
   }
 
@@ -245,6 +247,7 @@ export function evaluateVoteTally(
         : `Empate entre Ninguém (${nobodyVotes}) e ${top.name} (${topPlayerVotes}). Ninguém foi eliminado e o jogo continua!`;
     return {
       type: 'nobody_won',
+      topCandidateName: top.name,
       nobodyVotes,
       topPlayerVotes,
       totalVotes,
@@ -258,6 +261,7 @@ export function evaluateVoteTally(
   if (second && second.count === topPlayerVotes) {
     return {
       type: 'tie',
+      tiedNames: [top.name, second.name],
       nobodyVotes,
       topPlayerVotes,
       totalVotes,

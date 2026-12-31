@@ -40,7 +40,14 @@ import {
   VOTE_NOBODY_ID,
   VOTING_DURATION_SECONDS,
 } from '../lib/gameEngine';
-import type { RoleAssignment, VoteOutcome } from '../types/game';
+import type { RoleAssignment, RoundResult, VoteOutcome } from '../types/game';
+import { LanguageSwitcher, useLanguage } from '../i18n/LanguageContext';
+import {
+  formatLocalizedRoundReason,
+  formatLocalizedVoteSummary,
+  getLocalizedAssignment,
+  getLocalizedLocation,
+} from '../i18n/locationsI18n';
 import { LocationPosterArt } from './LocationPosterArt';
 import { LocationsPanel } from './LocationsPanel';
 
@@ -66,7 +73,7 @@ interface LocalRound {
   assignments: Record<string, RoleAssignment>;
   eliminatedPlayerIds: string[];
   lastVoteOutcome: VoteOutcome | null;
-  result: { winner: 'civilians' | 'spy'; reason: string } | null;
+  result: RoundResult | null;
 }
 
 const STORAGE_PLAYERS_KEY = 'dossie_oculto_1phone_players_v1';
@@ -85,7 +92,7 @@ function secureRand(max: number): number {
   return arr[0] % max;
 }
 
-function loadSavedPlayers(): LocalPlayer[] {
+function loadSavedPlayers(defaultPlayerLabel: (n: number) => string): LocalPlayer[] {
   try {
     const raw = localStorage.getItem(STORAGE_PLAYERS_KEY);
     if (raw) {
@@ -96,10 +103,10 @@ function loadSavedPlayers(): LocalPlayer[] {
     // Ignore storage error
   }
   return [
-    { id: 'lp-1', name: 'Jogador 1' },
-    { id: 'lp-2', name: 'Jogador 2' },
-    { id: 'lp-3', name: 'Jogador 3' },
-    { id: 'lp-4', name: 'Jogador 4' },
+    { id: 'lp-1', name: defaultPlayerLabel(1) },
+    { id: 'lp-2', name: defaultPlayerLabel(2) },
+    { id: 'lp-3', name: defaultPlayerLabel(3) },
+    { id: 'lp-4', name: defaultPlayerLabel(4) },
   ];
 }
 
@@ -107,8 +114,11 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
   customArtUrls,
   onExit,
 }) => {
+  const { lang, t } = useLanguage();
   const [stage, setStage] = useState<LocalStage>('setup');
-  const [players, setPlayers] = useState<LocalPlayer[]>(loadSavedPlayers);
+  const [players, setPlayers] = useState<LocalPlayer[]>(() =>
+    loadSavedPlayers(t.local.defaultPlayer)
+  );
   const [newPlayerName, setNewPlayerName] = useState('');
   const [durationSeconds, setDurationSeconds] = useState(420);
   const [enabledLocationIds, setEnabledLocationIds] = useState<string[]>([
@@ -218,6 +228,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
             autoNobodyCount > 0
               ? {
                   ...outcome,
+                  autoNobodyCount,
                   summary: `${outcome.summary} (${autoNobodyCount} ${
                     autoNobodyCount === 1
                       ? 'voto não registrado nos 2 min foi para Ninguém'
@@ -235,6 +246,8 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                     result: {
                       winner: 'civilians',
                       reason: finalOutcome.summary,
+                      outcome: finalOutcome,
+                      endedAt: Date.now(),
                     },
                   }
                 : r
@@ -267,7 +280,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
 
   const addPlayer = () => {
     if (players.length >= 10) return;
-    const trimmed = newPlayerName.trim() || `Jogador ${players.length + 1}`;
+    const trimmed = newPlayerName.trim() || t.local.defaultPlayer(players.length + 1);
     setPlayers((prev) => [
       ...prev,
       { id: `lp-${Date.now()}-${secureRand(999)}`, name: trimmed },
@@ -287,7 +300,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
   const startLocalRound = () => {
     const validPlayers = players.map((p, idx) => ({
       ...p,
-      name: p.name.trim() || `Jogador ${idx + 1}`,
+      name: p.name.trim() || t.local.defaultPlayer(idx + 1),
     }));
     if (validPlayers.length < 3) return;
     setPlayers(validPlayers);
@@ -298,7 +311,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
 
     const shuffledPlayers = shuffleArray(validPlayers);
     const spy = shuffledPlayers[0];
-    const shuffledRoles = shuffleArray(location.roles);
+    const shuffledRoleIndices = shuffleArray(location.roles.map((_, i) => i));
     const firstPlayer = validPlayers[secureRand(validPlayers.length)];
 
     const assignments: Record<string, RoleAssignment> = {};
@@ -314,11 +327,13 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
             'Você não sabe o local. Ouça as perguntas, disfarce suas respostas e descubra onde todos estão.',
         };
       } else {
-        const picked = shuffledRoles[roleIdx % shuffledRoles.length];
+        const pickedIndex = shuffledRoleIndices[roleIdx % shuffledRoleIndices.length];
+        const picked = location.roles[pickedIndex];
         assignments[p.id] = {
           playerId: p.id,
           isSpy: false,
           locationId: location.id,
+          roleIndex: pickedIndex,
           role: picked.name,
           roleDescription: picked.description,
         };
@@ -382,6 +397,8 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
         result: {
           winner: 'civilians',
           reason: outcome.summary,
+          outcome,
+          endedAt: Date.now(),
         },
       });
       setStage('ended');
@@ -462,6 +479,9 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
       ...round,
       result: {
         winner: isCorrect ? 'spy' : 'civilians',
+        guessedLocationId: locationId,
+        isCorrectGuess: isCorrect,
+        endedAt: Date.now(),
         reason: isCorrect
           ? `O Infiltrado acertou o local secreto (${guessed?.name ?? ''})!`
           : `O Infiltrado arriscou "${guessed?.name ?? ''}", mas o local secreto era "${secret?.name ?? ''}".`,
@@ -484,22 +504,23 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0E1622] border border-[#56B8C9]/20 text-xs font-medium text-[#93A6B8] hover:text-white"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            Voltar
+            {t.local.back}
           </button>
+          <LanguageSwitcher compact />
         </header>
 
         <section className="deco-panel deco-corners rounded-2xl p-5 sm:p-6">
           <div className="flex items-center gap-2.5 mb-1">
             <Smartphone className="w-4 h-4 text-[#D8A856]" />
             <span className="font-mono-code text-[11px] uppercase tracking-[0.22em] text-[#D8A856]">
-              Dossiê Oculto · 1 Celular
+              {t.local.badge}
             </span>
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">
-            Passa o Celular
+            {t.local.title}
           </h1>
           <p className="text-xs sm:text-sm text-[#93A6B8] mt-1 leading-relaxed">
-            Jogue presencialmente usando apenas um aparelho. Quando o tempo acabar, abre uma rodada de votação — o jogo só termina quando o Infiltrado descobre o local ou é eliminado!
+            {t.local.subtitle}
           </p>
         </section>
 
@@ -509,10 +530,10 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
             <div className="flex items-center gap-2">
               <Users className="w-4 h-4 text-[#56B8C9]" />
               <h2 className="font-display text-lg font-semibold text-white">
-                Jogadores ({players.length}/10)
+                {t.local.playersTitle(players.length)}
               </h2>
             </div>
-            <span className="text-xs text-[#93A6B8]">Mínimo 3</span>
+            <span className="text-xs text-[#93A6B8]">{t.local.minPlayers}</span>
           </div>
 
           <div className="space-y-2">
@@ -532,7 +553,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                   <button
                     type="button"
                     onClick={() => removePlayer(p.id)}
-                    aria-label={`Remover ${p.name}`}
+                    aria-label={t.local.removeAria(p.name)}
                     className="p-2.5 rounded-xl bg-[#080D14] border border-[#56B8C9]/14 text-[#93A6B8] hover:text-[#EB7B73]"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -556,7 +577,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                 maxLength={22}
                 value={newPlayerName}
                 onChange={(e) => setNewPlayerName(e.target.value)}
-                placeholder="Nome de novo jogador..."
+                placeholder={t.local.addPlayerPlaceholder}
                 className="flex-1 min-w-0 rounded-xl bg-[#080D14] border border-[#56B8C9]/20 px-3.5 py-2.5 text-sm text-white placeholder:text-[#93A6B8]/45 focus:outline-none focus:border-[#D8A856]"
               />
               <button
@@ -565,7 +586,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                 className="px-4 py-2.5 rounded-xl bg-[#142030] border border-[#56B8C9]/28 text-xs font-semibold text-white inline-flex items-center gap-1.5 hover:border-[#56B8C9]"
               >
                 <Plus className="w-4 h-4 text-[#56B8C9]" />
-                Adicionar
+                {t.local.add}
               </button>
             </form>
           )}
@@ -577,7 +598,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
             <div className="flex items-center gap-2 mb-2.5">
               <Clock className="w-4 h-4 text-[#56B8C9]" />
               <h2 className="font-display text-base font-semibold text-white">
-                Timer de Cada Rodada
+                {t.local.timerTitle}
               </h2>
             </div>
             <div className="grid grid-cols-4 gap-1.5">
@@ -600,7 +621,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
 
           <div className="pt-3 border-t border-[#56B8C9]/14 space-y-2">
             <p className="text-sm font-semibold text-white">
-              Cenários Ativos ({activeCount} de {LOCATIONS.length})
+              {t.local.activeScenarios(activeCount, LOCATIONS.length)}
             </p>
             <div className="flex flex-wrap gap-1.5">
               <button
@@ -612,7 +633,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                     : 'bg-[#080D14] text-[#93A6B8] border border-[#56B8C9]/18'
                 }`}
               >
-                Todos (30)
+                {t.lobby.packAll(ALL_LOCATION_IDS.length)}
               </button>
               <button
                 type="button"
@@ -623,7 +644,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                     : 'bg-[#080D14] text-[#93A6B8] border border-[#56B8C9]/18'
                 }`}
               >
-                21 Principais
+                {t.lobby.packMain(PRINCIPAL_LOCATION_IDS.length)}
               </button>
               <button
                 type="button"
@@ -634,7 +655,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                     : 'bg-[#080D14] text-[#93A6B8] border border-[#56B8C9]/18'
                 }`}
               >
-                +9 Expansão
+                {t.lobby.packExpansion(EXPANSAO_LOCATION_IDS.length)}
               </button>
             </div>
           </div>
@@ -647,7 +668,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
           className="w-full py-4 px-5 rounded-xl bg-gradient-to-r from-[#C89643] to-[#DFB262] text-[#080D14] font-bold text-sm flex items-center justify-center gap-2 shadow-[0_12px_30px_rgba(216,168,86,0.28)] hover:brightness-110 active:scale-[0.99] transition-all"
         >
           <Play className="w-4 h-4 fill-current" />
-          Sortear Papéis e Passar o Celular
+          {t.local.startDealBtn}
         </button>
       </main>
     );
@@ -657,9 +678,11 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
   if (stage === 'handoff' && round) {
     const currentPlayer = players[handoffIndex];
     const assignment = round.assignments[currentPlayer.id];
-    const location = assignment?.locationId
+    const localizedAssignment = getLocalizedAssignment(assignment, lang);
+    const baseLocation = assignment?.locationId
       ? LOCATION_BY_ID[assignment.locationId]
       : null;
+    const location = baseLocation ? getLocalizedLocation(baseLocation, lang) : null;
     const isLastPlayer = handoffIndex === players.length - 1;
     const frontCardId = assignment?.isSpy
       ? SPY_CARD_ID
@@ -667,23 +690,26 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
 
     return (
       <main className="min-h-[100dvh] flex flex-col justify-between px-4 py-6 max-w-md mx-auto">
-        <header className="flex items-center justify-between">
+        <header className="flex items-center justify-between gap-2">
           <span className="font-mono-code text-xs uppercase tracking-[0.2em] text-[#7BD3E2]">
-            Agente {handoffIndex + 1} de {players.length}
+            {t.local.agentProgress(handoffIndex + 1, players.length)}
           </span>
-          <button
-            type="button"
-            onClick={() => setStage('setup')}
-            className="text-xs text-[#93A6B8] hover:text-white px-2.5 py-1.5 rounded-lg bg-[#0E1622] border border-[#56B8C9]/18"
-          >
-            Cancelar
-          </button>
+          <div className="flex items-center gap-2">
+            <LanguageSwitcher compact />
+            <button
+              type="button"
+              onClick={() => setStage('setup')}
+              className="text-xs text-[#93A6B8] hover:text-white px-2.5 py-1.5 rounded-lg bg-[#0E1622] border border-[#56B8C9]/18"
+            >
+              {t.local.cancel}
+            </button>
+          </div>
         </header>
 
         <section className="my-auto py-4 flex flex-col items-center">
           <div className="text-center mb-4">
             <p className="font-mono-code text-[11px] uppercase tracking-[0.22em] text-[#F6CE82]">
-              {isCardFlipped ? 'Carta secreta de' : 'Passe o celular para'}
+              {isCardFlipped ? t.local.secretCardOf : t.local.passPhoneTo}
             </p>
             <h1
               id="handoff-player-name"
@@ -729,14 +755,14 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#05080E] via-transparent to-[#05080E]/60 flex flex-col justify-between p-4">
                     <span className="font-mono-code text-[11px] font-bold uppercase tracking-[0.18em] text-[#9CE7F5] bg-[#060B12]/95 border border-[#56B8C9]/45 px-3 py-1 rounded-md self-start">
-                      Carta Lacrada
+                      {t.local.sealedCard}
                     </span>
                     <div className="bg-[#060B12]/96 rounded-xl px-4 py-3.5 text-center border border-[#56B8C9]/40">
                       <p className="font-display text-lg font-bold text-white">
-                        Só {currentPlayer.name} pode olhar
+                        {t.local.onlyPlayerCanLook(currentPlayer.name)}
                       </p>
                       <p className="text-xs font-medium text-[#D5E3EC] mt-1">
-                        Toque abaixo para virar sua carta
+                        {t.local.tapBelowToFlip}
                       </p>
                     </div>
                   </div>
@@ -758,17 +784,17 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                     <div className="absolute inset-0 bg-gradient-to-t from-[#0A0405] via-[#0A0405]/30 to-[#0A0405]/60 flex flex-col justify-between p-4">
                       <span className="inline-flex items-center gap-1.5 font-mono-code text-[11px] font-bold uppercase tracking-[0.16em] bg-[#C93830] text-white px-3 py-1 rounded-md self-start">
                         <ShieldAlert className="w-3.5 h-3.5" />
-                        Identidade Secreta
+                        {t.card.secretIdentity}
                       </span>
                       <div className="bg-[#0C0506]/96 rounded-xl p-4 border border-[#E2554D]/55">
                         <p className="font-mono-code text-[11px] font-bold uppercase tracking-[0.18em] text-[#FF9B93]">
-                          Você é o
+                          {t.card.youAreThe}
                         </p>
                         <h2 className="font-display text-2xl font-bold text-white mt-0.5">
-                          Infiltrado
+                          {t.infiltrator}
                         </h2>
                         <p className="text-[13px] font-medium text-[#F5E8E7] leading-snug mt-2">
-                          {assignment.roleDescription}
+                          {localizedAssignment.description}
                         </p>
                       </div>
                     </div>
@@ -776,25 +802,25 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                     <div className="absolute inset-0 bg-gradient-to-t from-[#050910] via-[#050910]/25 to-[#050910]/60 flex flex-col justify-between p-3.5">
                       <div className="flex justify-end">
                         <span className="font-mono-code text-[11px] font-bold uppercase tracking-[0.14em] bg-[#060B12]/95 border border-[#E5B869]/45 text-[#F6CE82] px-2.5 py-1 rounded-md">
-                          Civil
+                          {t.civilian}
                         </span>
                       </div>
                       <div className="bg-[#060B12]/96 rounded-xl p-4 border border-[#56B8C9]/45">
                         <p className="font-mono-code text-[11px] font-bold uppercase tracking-[0.16em] text-[#F6CE82]">
-                          Local Secreto
+                          {t.card.secretLocation}
                         </p>
                         <h2 className="font-display text-xl font-bold text-white leading-tight mt-0.5">
                           {location?.name}
                         </h2>
                         <div className="mt-2.5 pt-2.5 border-t border-[#56B8C9]/28">
                           <p className="font-mono-code text-[11px] font-bold uppercase tracking-[0.16em] text-[#9CE7F5]">
-                            Sua Função
+                            {t.card.yourRole}
                           </p>
                           <p className="text-base font-bold text-white mt-0.5">
-                            {assignment.role}
+                            {localizedAssignment.role}
                           </p>
                           <p className="text-[13px] font-medium text-[#E5EFF6] leading-snug mt-1">
-                            {assignment.roleDescription}
+                            {localizedAssignment.description}
                           </p>
                         </div>
                       </div>
@@ -814,7 +840,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                 className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-[#3A9EB0] to-[#56B8C9] text-[#071018] font-bold text-sm flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(86,184,201,0.28)]"
               >
                 <Eye className="w-4 h-4" />
-                Sou {currentPlayer.name} — Ver carta
+                {t.local.imPlayerSeeCard(currentPlayer.name)}
               </button>
             ) : (
               <button
@@ -825,8 +851,8 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
               >
                 <EyeOff className="w-4 h-4" />
                 {isLastPlayer
-                  ? 'Ocultar e iniciar o timer!'
-                  : `Ocultar e passar para ${players[handoffIndex + 1].name}`}
+                  ? t.local.hideAndStartTimer
+                  : t.local.hideAndPassTo(players[handoffIndex + 1].name)}
               </button>
             )}
           </div>
@@ -868,7 +894,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
         <header className="sticky top-0 z-30 bg-[#080D14]/94 backdrop-blur-md border-b border-[#56B8C9]/18">
           <div className="px-4 py-3 flex items-center justify-between gap-2">
             <span className="font-mono-code text-xs font-semibold text-[#F6CE82] bg-[#0E1622] border border-[#D8A856]/28 px-2.5 py-1 rounded-lg">
-              1 Celular · R{round.votingRoundNumber}
+              {t.local.headerTag(round.votingRoundNumber)}
             </span>
 
             <div className="flex items-center gap-2">
@@ -887,7 +913,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
               <button
                 type="button"
                 onClick={() => setIsPaused((p) => !p)}
-                aria-label={isPaused ? 'Retomar timer' : 'Pausar timer'}
+                aria-label={isPaused ? t.game.resumeAria : t.game.pauseAria}
                 className="p-2 rounded-xl bg-[#0E1622] border border-[#56B8C9]/22 text-[#7BD3E2]"
               >
                 {isPaused ? (
@@ -898,13 +924,16 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setStage('setup')}
-              className="px-2.5 py-1.5 rounded-xl bg-[#0E1622] border border-[#56B8C9]/18 text-xs text-[#93A6B8] hover:text-white"
-            >
-              Jogadores
-            </button>
+            <div className="flex items-center gap-1.5">
+              <LanguageSwitcher compact />
+              <button
+                type="button"
+                onClick={() => setStage('setup')}
+                className="px-2.5 py-1.5 rounded-xl bg-[#0E1622] border border-[#56B8C9]/18 text-xs text-[#93A6B8] hover:text-white"
+              >
+                {t.local.playersBtn}
+              </button>
+            </div>
           </div>
           <div className="h-[2px] w-full bg-[#142030]">
             <div
@@ -921,17 +950,16 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
             <div className="rounded-xl bg-[#0E1622] border border-[#56B8C9]/20 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#B5C6D6]">
               <span className="inline-flex items-center gap-2">
                 <MessageSquare className="w-4 h-4 text-[#F6CE82]" />
-                Começa perguntando:{' '}
+                {t.local.firstQuestioner}{' '}
                 <strong className="text-white">{firstPlayer.name}</strong>
               </span>
               <span className="font-mono-code text-[11px] text-[#7BD3E2]">
-                {activePlayers.length} ativos
-                {eliminatedCount > 0 ? ` · ${eliminatedCount} eliminado${eliminatedCount === 1 ? '' : 's'}` : ''}
+                {t.local.activeCount(activePlayers.length, eliminatedCount)}
               </span>
             </div>
           )}
 
-          {/* Tabletop Voting & Infiltrado Guess Controls */}
+          {/* Tabletop Voting & Infiltrator Guess Controls */}
           <div className="deco-panel rounded-2xl p-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
             <button
               id="btn-1phone-open-voting"
@@ -940,7 +968,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
               className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#C89643] to-[#DFB262] text-[#080D14] text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:brightness-110 transition-all"
             >
               <Vote className="w-4 h-4" />
-              Iniciar Rodada de Votação
+              {t.local.startVotingBtn}
             </button>
 
             <button
@@ -955,8 +983,8 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
             >
               <Crosshair className="w-3.5 h-3.5" />
               {spyGuessActive
-                ? 'Cancelar palpite do Infiltrado'
-                : 'Infiltrado quer arriscar local'}
+                ? t.local.cancelGuessBtn
+                : t.local.infiltratorGuessBtn}
             </button>
           </div>
 
@@ -1001,21 +1029,24 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
 
     return (
       <main className="min-h-[100dvh] flex flex-col px-4 py-5 sm:py-8 max-w-2xl mx-auto space-y-5">
-        <header className="flex items-center justify-between gap-2">
+        <header className="flex items-center justify-between gap-2 flex-wrap">
           <span className="font-mono-code text-xs uppercase tracking-[0.2em] text-[#F6CE82]">
-            1 Celular · Votação R{round.votingRoundNumber}
+            {t.local.votingHeaderTag(round.votingRoundNumber)}
           </span>
-          <button
-            type="button"
-            onClick={() => {
-              setSpyGuessActive(true);
-              setStage('playing');
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#C9433B]/18 border border-[#C9433B]/45 text-[11px] font-semibold text-[#FF9B93] hover:bg-[#C9433B]/28"
-          >
-            <Crosshair className="w-3.5 h-3.5" />
-            Infiltrado arriscar local
-          </button>
+          <div className="flex items-center gap-2">
+            <LanguageSwitcher compact />
+            <button
+              type="button"
+              onClick={() => {
+                setSpyGuessActive(true);
+                setStage('playing');
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#C9433B]/18 border border-[#C9433B]/45 text-[11px] font-semibold text-[#FF9B93] hover:bg-[#C9433B]/28"
+            >
+              <Crosshair className="w-3.5 h-3.5" />
+              {t.local.infiltratorGuessShort}
+            </button>
+          </div>
         </header>
 
         {/* Voting Outcome View (Game Continues!) */}
@@ -1029,30 +1060,30 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
               }`}
             >
               <p className="font-mono-code text-[11px] font-bold uppercase tracking-[0.18em] text-[#F6CE82]">
-                Resultado da Votação · Rodada {round.votingRoundNumber}
+                {t.game.voteResultEyebrow(round.votingRoundNumber)}
               </p>
               <h1
                 id="local-vote-outcome-title"
                 className="font-display text-2xl font-bold text-white mt-1"
               >
                 {outcome.type === 'eliminated_civilian'
-                  ? `${outcome.eliminatedPlayerName} saiu — era Civil!`
-                  : 'Ninguém foi eliminado!'}
+                  ? t.game.eliminatedWasCivilianTitle(outcome.eliminatedPlayerName ?? '')
+                  : t.game.nobodyEliminatedTitle}
               </h1>
               <p className="text-sm text-[#EDF2F4]/90 mt-1.5 leading-relaxed">
-                {outcome.summary}
+                {formatLocalizedVoteSummary(outcome, lang)}
               </p>
             </div>
 
             {/* Tally Summary */}
             <div className="space-y-2">
               <p className="font-mono-code text-[10px] uppercase tracking-[0.18em] text-[#93A6B8]">
-                Apuração ({outcome.totalVotes} {outcome.totalVotes === 1 ? 'voto' : 'votos'})
+                {t.local.tallyHeading(outcome.totalVotes)}
               </p>
               <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#080D14] border border-[#56B8C9]/20 text-sm">
                 <span className="inline-flex items-center gap-2 text-[#D5E3EC] font-medium">
                   <Ban className="w-4 h-4 text-[#7BD3E2]" />
-                  Votar em Ninguém
+                  {t.game.voteNobody}
                 </span>
                 <span className="font-mono-code font-bold text-[#7BD3E2]">
                   {outcome.nobodyVotes}
@@ -1075,7 +1106,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                       }`}
                     >
                       <span className="font-medium">
-                        {p.name} {wasOut ? '(Saiu · Era Civil)' : ''}
+                        {p.name} {wasOut ? t.game.outCivilianTag : ''}
                       </span>
                       <span className="font-mono-code font-bold text-[#FF9B93]">
                         {c}
@@ -1087,7 +1118,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
 
             {activePlayers.length <= 2 && (
               <p className="text-xs text-[#F6CE82] bg-[#D8A856]/10 border border-[#D8A856]/30 rounded-xl p-3 leading-relaxed">
-                Restam apenas 2 jogadores ativos. O jogo continua até o Infiltrado descobrir (ou errar) o local secreto!
+                {t.game.twoPlayersWarning}
               </p>
             )}
 
@@ -1098,8 +1129,10 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
               className="w-full py-4 px-5 rounded-xl bg-gradient-to-r from-[#3899AB] to-[#56B8C9] text-[#071018] font-bold text-sm inline-flex items-center justify-center gap-2 hover:brightness-110 transition-all"
             >
               <span>
-                Continuar Jogo · Rodada {round.votingRoundNumber + 1} (
-                {formatTimer(durationSeconds)})
+                {t.local.continueBtn(
+                  round.votingRoundNumber + 1,
+                  formatTimer(durationSeconds)
+                )}
               </span>
               <ArrowRight className="w-4 h-4" />
             </button>
@@ -1112,7 +1145,9 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                 <div className="flex items-center gap-2">
                   <Vote className="w-5 h-5 text-[#F6CE82]" />
                   <h1 className="font-display text-2xl font-bold text-white">
-                    {votingTriggeredByTimer ? 'Tempo Esgotado! Votação' : 'Rodada de Votação'}
+                    {votingTriggeredByTimer
+                      ? t.local.timeUpVotingTitle
+                      : t.local.votingRoundTitle}
                   </h1>
                 </div>
                 <div
@@ -1143,7 +1178,13 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
               </div>
 
               <p className="text-xs sm:text-sm text-[#B5C6D6] leading-relaxed">
-                Vocês têm <strong className="text-white">2 minutos</strong> para votar — quem não votar a tempo vai para <strong className="text-[#7BD3E2]">Ninguém</strong> automaticamente. Uma pessoa só sai se for a <strong className="text-white">única mais votada</strong>!
+                {t.local.votingDescBefore}
+                <strong className="text-white">{t.local.votingDesc2Min}</strong>
+                {t.local.votingDescMid1}
+                <strong className="text-[#7BD3E2]">{t.local.votingDescNobody}</strong>
+                {t.local.votingDescMid2}
+                <strong className="text-white">{t.local.votingDescMostVoted}</strong>
+                {t.local.votingDescAfter}
               </p>
 
               {/* Mode Switch: Open Table Tally vs Secret Pass-the-Phone */}
@@ -1158,7 +1199,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                       : 'text-[#93A6B8] hover:text-white'
                   }`}
                 >
-                  Contagem na Mesa
+                  {t.local.modeTable}
                 </button>
                 <button
                   id="btn-vote-mode-secret"
@@ -1176,7 +1217,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                   }`}
                 >
                   <Lock className="w-3.5 h-3.5" />
-                  Voto Secreto
+                  {t.local.modeSecret}
                 </button>
               </div>
             </section>
@@ -1185,21 +1226,21 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
               <section className="deco-panel rounded-2xl p-5 space-y-3">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-[#93A6B8]">
-                    Registre os votos de cada jogador ativo:
+                    {t.local.registerVotesHint}
                   </span>
                   <span className="font-mono-code font-bold text-[#7BD3E2]">
-                    {totalTableVotes} / {maxVotes} votos
+                    {t.local.votesProgress(totalTableVotes, maxVotes)}
                   </span>
                 </div>
 
-                {/* Votar em Ninguém Row */}
+                {/* Vote for Nobody Row */}
                 <div className="flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl bg-[#0E1926] border border-[#56B8C9]/35">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <Ban className="w-4 h-4 text-[#7BD3E2] shrink-0" />
                     <div className="min-w-0">
-                      <p className="text-sm font-bold text-white">Votar em Ninguém</p>
+                      <p className="text-sm font-bold text-white">{t.game.voteNobody}</p>
                       <p className="text-[11px] text-[#93A6B8]">
-                        Pular eliminação nesta rodada
+                        {t.game.voteNobodySub}
                       </p>
                     </div>
                   </div>
@@ -1209,7 +1250,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                       type="button"
                       disabled={nobodyCount <= 0}
                       onClick={() => adjustVote(VOTE_NOBODY_ID, -1)}
-                      aria-label="Remover voto em ninguém"
+                      aria-label={`- ${t.game.voteNobody}`}
                       className="w-8 h-8 rounded-lg bg-[#080D14] border border-[#56B8C9]/20 flex items-center justify-center text-white disabled:opacity-35"
                     >
                       <Minus className="w-3.5 h-3.5" />
@@ -1225,7 +1266,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                       type="button"
                       disabled={totalTableVotes >= maxVotes}
                       onClick={() => adjustVote(VOTE_NOBODY_ID, 1)}
-                      aria-label="Adicionar voto em ninguém"
+                      aria-label={`+ ${t.game.voteNobody}`}
                       className="w-8 h-8 rounded-lg bg-[#56B8C9] text-[#071018] flex items-center justify-center font-bold disabled:opacity-35"
                     >
                       <Plus className="w-3.5 h-3.5" />
@@ -1250,7 +1291,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                             type="button"
                             disabled={count <= 0}
                             onClick={() => adjustVote(p.id, -1)}
-                            aria-label={`Remover voto de ${p.name}`}
+                            aria-label={`- ${p.name}`}
                             className="w-8 h-8 rounded-lg bg-[#0E1622] border border-[#56B8C9]/20 flex items-center justify-center text-white disabled:opacity-35"
                           >
                             <Minus className="w-3.5 h-3.5" />
@@ -1262,7 +1303,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                             type="button"
                             disabled={totalTableVotes >= maxVotes}
                             onClick={() => adjustVote(p.id, 1)}
-                            aria-label={`Adicionar voto em ${p.name}`}
+                            aria-label={`+ ${p.name}`}
                             className="w-8 h-8 rounded-lg bg-[#C9433B] text-white flex items-center justify-center disabled:opacity-35"
                           >
                             <Plus className="w-3.5 h-3.5" />
@@ -1282,7 +1323,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                         {p.name}
                       </span>
                       <span className="font-mono-code text-[10px] uppercase">
-                        Eliminado · Civil
+                        {t.game.eliminatedCivilianBadge}
                       </span>
                     </div>
                   ))}
@@ -1295,7 +1336,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                     onClick={handleTallyTableVotes}
                     className="flex-1 py-3.5 px-4 rounded-xl bg-[#C9433B] text-white font-bold text-sm hover:bg-[#D85048] transition-colors"
                   >
-                    Apurar Votação
+                    {t.local.tallyBtn}
                   </button>
                   {!votingTriggeredByTimer && (
                     <button
@@ -1303,7 +1344,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                       onClick={() => setStage('playing')}
                       className="py-3.5 px-4 rounded-xl bg-[#142030] text-[#B5C6D6] hover:text-white text-xs font-semibold"
                     >
-                      Voltar ao Timer
+                      {t.local.backToTimerBtn}
                     </button>
                   )}
                 </div>
@@ -1314,12 +1355,12 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                 <section className="deco-panel rounded-2xl p-5 space-y-4">
                   <div className="text-center">
                     <p className="font-mono-code text-[11px] uppercase tracking-[0.2em] text-[#F6CE82]">
-                      Voto Secreto · {secretVoterIndex + 1} de {activePlayers.length}
+                      {t.local.secretVoteProgress(secretVoterIndex + 1, activePlayers.length)}
                     </p>
                     <h2 className="font-display text-2xl font-bold text-white mt-1">
                       {secretVoterReady
-                        ? `Escolha de ${currentSecretVoter.name}`
-                        : `Passe o celular para ${currentSecretVoter.name}`}
+                        ? t.local.choiceOf(currentSecretVoter.name)
+                        : t.local.passToVote(currentSecretVoter.name)}
                     </h2>
                   </div>
 
@@ -1330,7 +1371,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                       onClick={() => setSecretVoterReady(true)}
                       className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-[#3899AB] to-[#56B8C9] text-[#071018] font-bold text-sm"
                     >
-                      Sou {currentSecretVoter.name} — Votar agora
+                      {t.local.imPlayerVoteNow(currentSecretVoter.name)}
                     </button>
                   ) : (
                     <div className="space-y-2">
@@ -1343,9 +1384,9 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                       >
                         <Ban className="w-4 h-4 text-[#7BD3E2] shrink-0" />
                         <div>
-                          <span className="text-sm font-bold block">Votar em Ninguém</span>
+                          <span className="text-sm font-bold block">{t.game.voteNobody}</span>
                           <span className="text-[11px] text-[#93A6B8] block">
-                            Não eliminar ninguém nesta rodada
+                            {t.local.dontEliminateSub}
                           </span>
                         </div>
                       </button>
@@ -1362,7 +1403,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                             className="w-full flex items-center justify-between px-4 py-3 rounded-xl bg-[#080D14] border border-[#56B8C9]/18 text-left text-sm font-semibold text-white hover:border-[#C9433B]"
                           >
                             <span>{p.name}</span>
-                            <span className="text-xs text-[#FF9B93]">Votar →</span>
+                            <span className="text-xs text-[#FF9B93]">{t.local.voteArrow}</span>
                           </button>
                         ))}
                     </div>
@@ -1384,6 +1425,10 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
 
     return (
       <main className="min-h-[100dvh] flex flex-col px-4 py-6 max-w-3xl mx-auto space-y-6">
+        <div className="flex justify-end">
+          <LanguageSwitcher compact />
+        </div>
+
         <section
           className={`deco-corners relative rounded-2xl p-5 border ${
             spyWon
@@ -1401,12 +1446,16 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
             </div>
             <div>
               <p className="font-mono-code text-[11px] uppercase tracking-[0.2em] text-white/80">
-                Partida Encerrada · 1 Celular
+                {t.local.matchEndedTag}
               </p>
               <h1 className="font-display text-2xl sm:text-3xl font-bold text-white mt-0.5">
-                {spyWon ? 'Vitória do Infiltrado!' : 'Vitória dos Civis!'}
+                {spyWon ? t.game.infiltratorWins : t.game.civiliansWin}
               </h1>
-              <p className="text-sm text-[#EDF2F4] mt-1">{round.result?.reason}</p>
+              <p className="text-sm text-[#EDF2F4] mt-1">
+                {round.result
+                  ? formatLocalizedRoundReason(round.result, round.locationId, lang)
+                  : ''}
+              </p>
             </div>
           </div>
         </section>
@@ -1421,8 +1470,8 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                   showFrameLabel
                 />
               </div>
-              <p className="font-mono-code text-[11px] font-bold text-center text-[#9CE7F5]">
-                LOCAL SECRETO
+              <p className="font-mono-code text-[11px] font-bold text-center text-[#9CE7F5] uppercase">
+                {t.game.secretLocation}
               </p>
             </div>
           )}
@@ -1435,25 +1484,26 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
               />
               <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0A0405] via-[#0A0405]/92 to-transparent p-3.5 pt-10">
                 <span className="font-mono-code text-[11px] font-bold uppercase tracking-wider text-[#FF9B93] block">
-                  O Infiltrado era
+                  {t.game.infiltratorWas}
                 </span>
                 <span className="font-display text-base font-bold text-white block truncate mt-0.5">
                   {spyPlayer?.name}
                 </span>
               </div>
             </div>
-            <p className="font-mono-code text-[11px] font-bold text-center text-[#FF9B93]">
-              IDENTIDADE
+            <p className="font-mono-code text-[11px] font-bold text-center text-[#FF9B93] uppercase">
+              {t.local.identityLabel}
             </p>
           </div>
         </div>
 
         <section className="deco-panel rounded-2xl p-5 space-y-2">
           <h2 className="font-display text-lg font-semibold text-white mb-2">
-            Papéis da Partida
+            {t.game.matchRoles}
           </h2>
           {players.map((p) => {
             const asgn = round.assignments[p.id];
+            const localizedAsgn = asgn ? getLocalizedAssignment(asgn, lang) : null;
             const wasEliminated = round.eliminatedPlayerIds.includes(p.id);
             return (
               <div
@@ -1468,7 +1518,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                   <span className="text-sm font-semibold text-white">{p.name}</span>
                   {wasEliminated && !asgn?.isSpy && (
                     <span className="font-mono-code text-[10px] uppercase px-1.5 py-0.5 rounded bg-[#142030] text-[#93A6B8]">
-                      Eliminado
+                      {t.game.eliminated}
                     </span>
                   )}
                 </div>
@@ -1477,7 +1527,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
                     asgn?.isSpy ? 'text-[#FF9B93] font-bold' : 'text-[#B5C6D6]'
                   }`}
                 >
-                  {asgn?.role}
+                  {localizedAsgn?.role}
                 </span>
               </div>
             );
@@ -1492,7 +1542,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
             className="px-6 py-3.5 rounded-xl bg-gradient-to-r from-[#3899AB] to-[#56B8C9] text-[#071018] font-bold text-sm inline-flex items-center justify-center gap-2"
           >
             <RotateCcw className="w-4 h-4" />
-            Nova Partida (mesmos jogadores)
+            {t.local.newMatchSamePlayers}
           </button>
           <button
             type="button"
@@ -1500,7 +1550,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
             className="px-6 py-3.5 rounded-xl bg-[#142030] border border-[#56B8C9]/25 text-white font-semibold text-sm inline-flex items-center justify-center gap-2"
           >
             <Users className="w-4 h-4" />
-            Editar Jogadores
+            {t.local.editPlayers}
           </button>
         </div>
       </main>

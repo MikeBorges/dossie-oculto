@@ -18,6 +18,12 @@ import {
   Clock,
 } from 'lucide-react';
 import { LOCATION_BY_ID, SPY_CARD_ID } from '../data/locations';
+import { LanguageSwitcher, useLanguage } from '../i18n/LanguageContext';
+import {
+  formatLocalizedRoundReason,
+  formatLocalizedVoteSummary,
+  getLocalizedAssignment,
+} from '../i18n/locationsI18n';
 import {
   formatTimer,
   getRemainingSeconds,
@@ -63,6 +69,7 @@ export const GameView: React.FC<GameViewProps> = ({
   onReturnToLobby,
   onLeaveRoom,
 }) => {
+  const { lang, t } = useLanguage();
   const [mobileTab, setMobileTab] = useState<MobileTab>('card');
   const [remainingSeconds, setRemainingSeconds] = useState(() =>
     getRemainingSeconds(roomState)
@@ -142,21 +149,29 @@ export const GameView: React.FC<GameViewProps> = ({
     const secretLoc = roomState.locationId ? LOCATION_BY_ID[roomState.locationId] : null;
     const spyPlayer = players.find((p) => p.id === roomState.spyId);
     const spyWon = roomState.result.winner === 'spy';
+    const localizedReason = formatLocalizedRoundReason(
+      roomState.result,
+      roomState.locationId,
+      lang
+    );
 
     return (
       <main className="min-h-[100dvh] flex flex-col px-4 py-5 sm:py-8 max-w-4xl mx-auto">
-        <header className="flex items-center justify-between mb-6">
+        <header className="flex items-center justify-between gap-2 mb-6">
           <span className="font-mono-code text-xs uppercase tracking-[0.22em] text-[#7BD3E2]">
-            Sala {roomState.code} · Partida #{roomState.roundNumber}
+            {t.game.roomMatch(roomState.code, roomState.roundNumber)}
           </span>
-          <button
-            type="button"
-            onClick={onLeaveRoom}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0E1622] border border-[#56B8C9]/18 text-xs text-[#93A6B8] hover:text-[#EDF2F4]"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            Sair
-          </button>
+          <div className="flex items-center gap-2">
+            <LanguageSwitcher compact />
+            <button
+              type="button"
+              onClick={onLeaveRoom}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0E1622] border border-[#56B8C9]/18 text-xs text-[#93A6B8] hover:text-[#EDF2F4]"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              {t.game.leave}
+            </button>
+          </div>
         </header>
 
         {/* Winner Banner */}
@@ -177,13 +192,13 @@ export const GameView: React.FC<GameViewProps> = ({
             </div>
             <div>
               <p className="font-mono-code text-[11px] uppercase tracking-[0.22em] text-[#EDF2F4]/80">
-                Partida Encerrada
+                {t.game.matchEnded}
               </p>
               <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#EDF2F4] mt-0.5">
-                {spyWon ? 'Vitória do Infiltrado!' : 'Vitória dos Civis!'}
+                {spyWon ? t.game.infiltratorWins : t.game.civiliansWin}
               </h1>
               <p className="text-sm text-[#EDF2F4]/85 mt-1.5 leading-relaxed">
-                {roomState.result.reason}
+                {localizedReason}
               </p>
             </div>
           </div>
@@ -202,7 +217,7 @@ export const GameView: React.FC<GameViewProps> = ({
                   />
                 </div>
                 <p className="font-mono-code text-[10px] uppercase tracking-wider text-[#7BD3E2] mt-2 text-center">
-                  Local Secreto
+                  {t.game.secretLocation}
                 </p>
               </div>
             )}
@@ -215,28 +230,31 @@ export const GameView: React.FC<GameViewProps> = ({
                 />
                 <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0A0405] via-[#0A0405]/92 to-transparent p-3.5 pt-10">
                   <span className="font-mono-code text-[11px] font-bold uppercase tracking-wider text-[#FF9B93] block">
-                    O Infiltrado era
+                    {t.game.infiltratorWas}
                   </span>
                   <span className="font-display text-base font-bold text-white block truncate mt-0.5">
-                    {spyPlayer?.name ?? 'Desconhecido'}
+                    {spyPlayer?.name ?? t.game.unknown}
                   </span>
                 </div>
               </div>
               <p className="font-mono-code text-[10px] uppercase tracking-wider text-[#EB7B73] mt-2 text-center">
-                Identidade Revelada
+                {t.game.identityRevealed}
               </p>
             </div>
           </div>
 
           <div className="md:col-span-7 deco-panel rounded-2xl p-5">
             <h2 className="font-display text-lg font-semibold text-[#EDF2F4] mb-3">
-              Papéis da Partida
+              {t.game.matchRoles}
             </h2>
             <ul className="space-y-2">
               {players.map((p) => {
                 const asgn = roomState.assignments[p.id];
                 const isSpyRow = asgn?.isSpy;
                 const wasEliminated = eliminatedIds.includes(p.id);
+                const roleLabel = asgn
+                  ? getLocalizedAssignment(asgn, lang).role
+                  : t.game.spectator;
                 return (
                   <li
                     key={p.id}
@@ -252,7 +270,7 @@ export const GameView: React.FC<GameViewProps> = ({
                       </span>
                       {wasEliminated && !isSpyRow && (
                         <span className="font-mono-code text-[10px] uppercase px-1.5 py-0.5 rounded bg-[#142030] text-[#93A6B8]">
-                          Eliminado
+                          {t.game.eliminated}
                         </span>
                       )}
                     </div>
@@ -261,7 +279,7 @@ export const GameView: React.FC<GameViewProps> = ({
                         isSpyRow ? 'text-[#EB7B73] font-semibold' : 'text-[#93A6B8]'
                       }`}
                     >
-                      {asgn?.role ?? 'Espectador'}
+                      {roleLabel}
                     </span>
                   </li>
                 );
@@ -281,7 +299,7 @@ export const GameView: React.FC<GameViewProps> = ({
                 className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-gradient-to-r from-[#3899AB] to-[#56B8C9] text-[#071018] font-semibold text-sm inline-flex items-center justify-center gap-2 hover:brightness-110"
               >
                 <RotateCcw className="w-4 h-4" />
-                Sortear Nova Partida
+                {t.game.newMatch}
               </button>
               <button
                 id="btn-back-lobby"
@@ -290,13 +308,11 @@ export const GameView: React.FC<GameViewProps> = ({
                 className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-[#142030] border border-[#56B8C9]/22 text-[#EDF2F4] font-semibold text-sm inline-flex items-center justify-center gap-2 hover:border-[#56B8C9]/55"
               >
                 <Users className="w-4 h-4" />
-                Voltar ao Lobby
+                {t.game.backToLobby}
               </button>
             </>
           ) : (
-            <p className="text-xs text-[#93A6B8]">
-              Aguardando o anfitrião iniciar a próxima partida...
-            </p>
+            <p className="text-xs text-[#93A6B8]">{t.game.waitingHostNext}</p>
           )}
         </div>
       </main>
@@ -313,7 +329,7 @@ export const GameView: React.FC<GameViewProps> = ({
               {roomState.code}
             </span>
             <span className="hidden sm:inline font-mono-code text-[11px] text-[#93A6B8]">
-              Rodada {roomState.votingRoundNumber ?? 1}
+              {t.game.roundShort(roomState.votingRoundNumber ?? 1)}
             </span>
           </div>
 
@@ -321,7 +337,7 @@ export const GameView: React.FC<GameViewProps> = ({
           <div className="flex items-center gap-2">
             <div
               id="game-timer-display"
-              className={`font-mono-code text-lg sm:text-2xl font-bold tabular-nums tracking-wider px-3.5 py-1 rounded-xl border ${
+              className={`font-mono-code text-base sm:text-2xl font-bold tabular-nums tracking-wider px-3 py-1 rounded-xl border ${
                 isVotingActive
                   ? isUrgent
                     ? 'bg-[#C9433B]/25 border-[#C9433B]/65 text-[#FF9B93]'
@@ -336,9 +352,9 @@ export const GameView: React.FC<GameViewProps> = ({
               }`}
             >
               {isVotingActive
-                ? `VOTAÇÃO · ${formatTimer(votingRemainingSeconds)}`
+                ? t.game.votingHeader(formatTimer(votingRemainingSeconds))
                 : isVotingPhase
-                  ? 'APURAÇÃO'
+                  ? t.game.tallyHeader
                   : formatTimer(remainingSeconds)}
             </div>
 
@@ -347,7 +363,7 @@ export const GameView: React.FC<GameViewProps> = ({
                 id="btn-pause-timer"
                 type="button"
                 onClick={onTogglePause}
-                aria-label={roomState.phase === 'paused' ? 'Retomar timer' : 'Pausar timer'}
+                aria-label={roomState.phase === 'paused' ? t.game.resumeAria : t.game.pauseAria}
                 className="p-2 rounded-xl bg-[#0E1622] border border-[#56B8C9]/22 text-[#EDF2F4] hover:border-[#56B8C9]/55"
               >
                 {roomState.phase === 'paused' ? (
@@ -360,10 +376,11 @@ export const GameView: React.FC<GameViewProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5">
+            <LanguageSwitcher compact />
             <button
               type="button"
               onClick={onLeaveRoom}
-              aria-label="Sair da sala"
+              aria-label={t.game.leaveAria}
               className="p-2 rounded-xl bg-[#0E1622] border border-[#56B8C9]/18 text-[#93A6B8] hover:text-[#EDF2F4]"
             >
               <LogOut className="w-4 h-4" />
@@ -392,9 +409,7 @@ export const GameView: React.FC<GameViewProps> = ({
           <div className="rounded-xl bg-[#C9433B]/18 border border-[#D8A856]/45 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="inline-flex items-center gap-2 text-white font-semibold">
               <Vote className="w-4 h-4 text-[#F6CE82] shrink-0" />
-              {isVotingActive
-                ? 'Votação aberta (2 min) — quem não votar a tempo vota em Ninguém automaticamente.'
-                : 'Votação encerrada — confira o resultado abaixo.'}
+              {isVotingActive ? t.game.votingOpenBanner : t.game.votingClosedBanner}
             </span>
             {isVotingActive && (
               <span
@@ -418,19 +433,19 @@ export const GameView: React.FC<GameViewProps> = ({
               <span className="inline-flex items-center gap-2 text-[#93A6B8]">
                 <MessageSquare className="w-3.5 h-3.5 text-[#D8A856] shrink-0" />
                 <span>
-                  Começa perguntando:{' '}
+                  {t.game.firstQuestioner}{' '}
                   <strong className="text-[#EDF2F4]">{firstPlayer.name}</strong>
                 </span>
               </span>
               <div className="flex items-center gap-2">
                 {eliminatedPlayers.length > 0 && (
                   <span className="font-mono-code text-[10px] uppercase tracking-wider text-[#F6CE82]">
-                    {activePlayers.length} ativos · {eliminatedPlayers.length} eliminado{eliminatedPlayers.length === 1 ? '' : 's'}
+                    {t.game.activeEliminated(activePlayers.length, eliminatedPlayers.length)}
                   </span>
                 )}
                 {roomState.phase === 'paused' && (
                   <span className="font-mono-code text-[10px] uppercase tracking-wider text-[#D8A856]">
-                    Pausado
+                    {t.game.paused}
                   </span>
                 )}
                 {isHost && (
@@ -440,7 +455,7 @@ export const GameView: React.FC<GameViewProps> = ({
                     onClick={onOpenVoting}
                     className="px-2.5 py-1 rounded-lg bg-[#C9433B]/20 border border-[#C9433B]/45 text-[#FF9B93] font-semibold text-[11px] hover:bg-[#C9433B]/30 transition-colors"
                   >
-                    Ir para Votação
+                    {t.game.goToVoting}
                   </button>
                 )}
               </div>
@@ -463,7 +478,7 @@ export const GameView: React.FC<GameViewProps> = ({
             }`}
           >
             <CreditCard className="w-3.5 h-3.5 shrink-0" />
-            Carta
+            {t.game.tabCard}
           </button>
           <button
             id="tab-mobile-locations"
@@ -476,7 +491,7 @@ export const GameView: React.FC<GameViewProps> = ({
             }`}
           >
             <MapPin className="w-3.5 h-3.5 shrink-0" />
-            Locais ({roomState.enabledLocationIds.length})
+            {t.game.tabLocations(roomState.enabledLocationIds.length)}
           </button>
           <button
             id="tab-mobile-vote"
@@ -493,7 +508,7 @@ export const GameView: React.FC<GameViewProps> = ({
             }`}
           >
             <Vote className="w-3.5 h-3.5 shrink-0" />
-            Votar{totalVotes > 0 ? ` (${totalVotes})` : ''}
+            {t.game.tabVote(totalVotes)}
           </button>
         </div>
       </div>
@@ -506,11 +521,9 @@ export const GameView: React.FC<GameViewProps> = ({
             {isMeEliminated && (
               <div className="mb-3 rounded-xl bg-[#142030] border border-[#D8A856]/35 px-4 py-3 text-center">
                 <p className="font-mono-code text-[11px] uppercase tracking-wider text-[#F6CE82] font-bold">
-                  Você foi eliminado (Era Civil)
+                  {t.game.youEliminatedTitle}
                 </p>
-                <p className="text-xs text-[#93A6B8] mt-1">
-                  Acompanhe o restante da partida em silêncio — o Infiltrado ainda está solto!
-                </p>
+                <p className="text-xs text-[#93A6B8] mt-1">{t.game.youEliminatedDesc}</p>
               </div>
             )}
 
@@ -523,11 +536,9 @@ export const GameView: React.FC<GameViewProps> = ({
             ) : (
               <div className="deco-panel rounded-2xl p-6 text-center">
                 <p className="font-display text-lg font-semibold text-[#EDF2F4]">
-                  Você entrou como espectador
+                  {t.game.spectatorTitle}
                 </p>
-                <p className="text-xs text-[#93A6B8] mt-1.5">
-                  A partida já estava em andamento. Você receberá sua carta na próxima partida!
-                </p>
+                <p className="text-xs text-[#93A6B8] mt-1.5">{t.game.spectatorDesc}</p>
               </div>
             )}
           </section>
@@ -549,30 +560,30 @@ export const GameView: React.FC<GameViewProps> = ({
                   }`}
                 >
                   <p className="font-mono-code text-[11px] font-bold uppercase tracking-[0.18em] text-[#F6CE82]">
-                    Resultado da Votação · Rodada {roomState.votingRoundNumber ?? 1}
+                    {t.game.voteResultEyebrow(roomState.votingRoundNumber ?? 1)}
                   </p>
                   <h2 className="font-display text-xl font-bold text-white mt-1">
                     {outcome.type === 'eliminated_civilian'
-                      ? `${outcome.eliminatedPlayerName} saiu — era Civil!`
-                      : 'Ninguém foi eliminado!'}
+                      ? t.game.eliminatedWasCivilianTitle(outcome.eliminatedPlayerName ?? '')
+                      : t.game.nobodyEliminatedTitle}
                   </h2>
                   <p className="text-xs sm:text-sm text-[#EDF2F4]/90 mt-1.5 leading-relaxed">
-                    {outcome.summary}
+                    {formatLocalizedVoteSummary(outcome, lang)}
                   </p>
                 </div>
 
                 {/* Tally Breakdown */}
                 <div className="space-y-1.5">
                   <p className="font-mono-code text-[10px] uppercase tracking-[0.18em] text-[#93A6B8]">
-                    Contagem dos Votos ({outcome.totalVotes})
+                    {t.game.voteCountLabel(outcome.totalVotes)}
                   </p>
                   <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#080D14] border border-[#56B8C9]/18 text-xs">
                     <span className="inline-flex items-center gap-2 text-[#D5E3EC] font-medium">
                       <Ban className="w-3.5 h-3.5 text-[#7BD3E2]" />
-                      Votar em Ninguém
+                      {t.game.voteNobody}
                     </span>
                     <span className="font-mono-code font-semibold text-[#7BD3E2]">
-                      {outcome.nobodyVotes} {outcome.nobodyVotes === 1 ? 'voto' : 'votos'}
+                      {t.game.votesUnit(outcome.nobodyVotes)}
                     </span>
                   </div>
                   {players
@@ -591,10 +602,10 @@ export const GameView: React.FC<GameViewProps> = ({
                           }`}
                         >
                           <span className="font-medium truncate">
-                            {p.name} {wasOut ? '(Saiu · Civil)' : ''}
+                            {p.name} {wasOut ? t.game.outCivilianTag : ''}
                           </span>
                           <span className="font-mono-code font-semibold text-[#FF9B93]">
-                            {c} {c === 1 ? 'voto' : 'votos'}
+                            {t.game.votesUnit(c)}
                           </span>
                         </div>
                       );
@@ -603,7 +614,7 @@ export const GameView: React.FC<GameViewProps> = ({
 
                 {activePlayers.length <= 2 && (
                   <p className="text-xs text-[#F6CE82] bg-[#D8A856]/10 border border-[#D8A856]/30 rounded-xl p-3 leading-relaxed">
-                    Restam apenas 2 jogadores ativos. O jogo continua até o Infiltrado arriscar o local secreto!
+                    {t.game.twoPlayersWarning}
                   </p>
                 )}
 
@@ -615,14 +626,16 @@ export const GameView: React.FC<GameViewProps> = ({
                     className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-[#3899AB] to-[#56B8C9] text-[#071018] font-bold text-sm inline-flex items-center justify-center gap-2 hover:brightness-110 transition-all"
                   >
                     <span>
-                      Continuar Jogo · Rodada {(roomState.votingRoundNumber ?? 1) + 1} (
-                      {formatTimer(roomState.durationSeconds)})
+                      {t.game.continueGameBtn(
+                        (roomState.votingRoundNumber ?? 1) + 1,
+                        formatTimer(roomState.durationSeconds)
+                      )}
                     </span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 ) : (
                   <p className="text-xs text-center text-[#93A6B8] py-1">
-                    Aguardando o anfitrião iniciar a próxima rodada de perguntas...
+                    {t.game.waitingHostContinue}
                   </p>
                 )}
               </div>
@@ -632,21 +645,27 @@ export const GameView: React.FC<GameViewProps> = ({
                 <div className="flex items-center justify-between gap-2 mb-2">
                   <div>
                     <h2 className="font-display text-lg font-semibold text-[#EDF2F4]">
-                      {isVotingPhase ? 'Rodada de Votação' : 'Acusar Infiltrado'}
+                      {isVotingPhase
+                        ? t.game.votingRoundTitle
+                        : t.game.accuseInfiltratorTitle}
                     </h2>
                     <p className="text-xs text-[#93A6B8]">
-                      {totalVotes} de {activePlayers.length} voto{totalVotes === 1 ? '' : 's'} registrado{totalVotes === 1 ? '' : 's'}.
+                      {t.game.votesRegistered(totalVotes, activePlayers.length)}
                     </p>
                   </div>
                 </div>
 
                 <p className="text-[11px] text-[#93A6B8] bg-[#080D14]/85 border border-[#56B8C9]/14 rounded-lg px-3 py-2 mb-3 leading-relaxed">
-                  Um jogador só sai se for o <strong className="text-white">único mais votado</strong>. Se a maioria votar em <strong className="text-[#7BD3E2]">Ninguém</strong> (ou empatar), ninguém sai e o jogo continua!
+                  {t.game.votingRuleBannerBefore}
+                  <strong className="text-white">{t.game.votingRuleBannerMostVoted}</strong>
+                  {t.game.votingRuleBannerMid}
+                  <strong className="text-[#7BD3E2]">{t.game.votingRuleBannerNobody}</strong>
+                  {t.game.votingRuleBannerAfter}
                 </p>
 
                 {isMeEliminated && (
                   <p className="text-xs text-[#F6CE82] bg-[#D8A856]/10 border border-[#D8A856]/25 rounded-lg px-3 py-2 mb-3">
-                    Você foi eliminado e não participa mais desta votação.
+                    {t.game.eliminatedCantVote}
                   </p>
                 )}
 
@@ -681,17 +700,17 @@ export const GameView: React.FC<GameViewProps> = ({
                       </span>
                       <div className="min-w-0">
                         <span className="text-sm font-semibold block">
-                          Votar em Ninguém
+                          {t.game.voteNobody}
                         </span>
                         <span className="text-[11px] text-[#93A6B8] block">
-                          Pular eliminação nesta rodada
+                          {t.game.voteNobodySub}
                         </span>
                       </div>
                     </div>
 
                     {nobodyVotes > 0 && (
                       <span className="font-mono-code text-xs font-semibold text-[#7BD3E2] bg-[#56B8C9]/18 px-2 py-0.5 rounded shrink-0">
-                        {nobodyVotes} {nobodyVotes === 1 ? 'voto' : 'votos'}
+                        {t.game.votesUnit(nobodyVotes)}
                       </span>
                     )}
                   </button>
@@ -729,13 +748,13 @@ export const GameView: React.FC<GameViewProps> = ({
                           </span>
                           <span className="text-sm font-medium truncate">
                             {p.name}
-                            {isSelf ? ' (você)' : ''}
+                            {isSelf ? ` (${t.lobby.you})` : ''}
                           </span>
                         </div>
 
                         {count > 0 && (
                           <span className="font-mono-code text-xs font-semibold text-[#EB7B73] bg-[#C9433B]/15 px-2 py-0.5 rounded shrink-0">
-                            {count} {count === 1 ? 'voto' : 'votos'}
+                            {t.game.votesUnit(count)}
                           </span>
                         )}
                       </button>
@@ -753,7 +772,7 @@ export const GameView: React.FC<GameViewProps> = ({
                         <span className="text-xs line-through truncate">{p.name}</span>
                       </div>
                       <span className="font-mono-code text-[10px] uppercase tracking-wider shrink-0">
-                        Eliminado · Civil
+                        {t.game.eliminatedCivilianBadge}
                       </span>
                     </div>
                   ))}
@@ -767,14 +786,14 @@ export const GameView: React.FC<GameViewProps> = ({
                       onClick={onFinalizeVotes}
                       className="flex-1 py-2.5 px-4 rounded-xl bg-[#C9433B] text-[#EDF2F4] font-semibold text-xs hover:bg-[#D85048] transition-colors"
                     >
-                      Apurar Votação
+                      {t.game.tallyVotesBtn}
                     </button>
                     <button
                       type="button"
                       onClick={onReturnToLobby}
                       className="py-2.5 px-4 rounded-xl bg-[#142030] text-[#93A6B8] hover:text-[#EDF2F4] font-medium text-xs"
                     >
-                      Lobby
+                      {t.game.lobbyBtn}
                     </button>
                   </div>
                 )}
