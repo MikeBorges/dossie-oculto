@@ -7,7 +7,6 @@ import {
   Clock,
   Play,
   LogOut,
-  Image as ImageIcon,
   Bot,
   Trash2,
   Database,
@@ -31,7 +30,6 @@ interface LobbyViewProps {
   connectionStatus: RoomConnectionStatus;
   connectionDetail?: string;
   transportMode: TransportMode;
-  customArtCount: number;
   onStartGame: () => void;
   onChangeDuration: (seconds: number) => void;
   onToggleLocation: (locationId: string) => void;
@@ -39,7 +37,6 @@ interface LobbyViewProps {
   onAddBot: () => void;
   onRemoveBot: (botId: string) => void;
   onLeaveRoom: () => void;
-  onOpenArtStudio: () => void;
   onOpenSupabaseConfig: () => void;
 }
 
@@ -57,7 +54,6 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   connectionStatus,
   connectionDetail,
   transportMode,
-  customArtCount,
   onStartGame,
   onChangeDuration,
   onToggleLocation,
@@ -65,7 +61,6 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   onAddBot,
   onRemoveBot,
   onLeaveRoom,
-  onOpenArtStudio,
   onOpenSupabaseConfig,
 }) => {
   const [copiedType, setCopiedType] = useState<'code' | 'link' | null>(null);
@@ -120,21 +115,6 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         </button>
 
         <div className="flex items-center gap-2">
-          <button
-            id="btn-lobby-art-studio"
-            type="button"
-            onClick={onOpenArtStudio}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0E1622] border border-[#56B8C9]/22 text-xs font-medium text-[#EDF2F4] hover:border-[#56B8C9]/55"
-          >
-            <ImageIcon className="w-3.5 h-3.5 text-[#56B8C9]" />
-            <span>Cartas 2:3</span>
-            {customArtCount > 0 && (
-              <span className="font-mono-code text-[10px] bg-[#D8A856]/20 text-[#D8A856] px-1.5 py-0.5 rounded">
-                {customArtCount}
-              </span>
-            )}
-          </button>
-
           <button
             type="button"
             onClick={onOpenSupabaseConfig}

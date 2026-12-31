@@ -3,7 +3,6 @@ import {
   Pause,
   Play,
   LogOut,
-  Image as ImageIcon,
   Vote,
   MapPin,
   CreditCard,
@@ -38,7 +37,6 @@ interface GameViewProps {
   onNewRound: () => void;
   onReturnToLobby: () => void;
   onLeaveRoom: () => void;
-  onOpenArtStudio: () => void;
 }
 
 type MobileTab = 'card' | 'locations' | 'vote';
@@ -57,7 +55,6 @@ export const GameView: React.FC<GameViewProps> = ({
   onNewRound,
   onReturnToLobby,
   onLeaveRoom,
-  onOpenArtStudio,
 }) => {
   const [mobileTab, setMobileTab] = useState<MobileTab>('card');
   const [remainingSeconds, setRemainingSeconds] = useState(() =>
@@ -327,14 +324,6 @@ export const GameView: React.FC<GameViewProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={onOpenArtStudio}
-              aria-label="Abrir galeria de cartas 2:3"
-              className="p-2 rounded-xl bg-[#0E1622] border border-[#56B8C9]/18 text-[#56B8C9] hover:border-[#56B8C9]/50"
-            >
-              <ImageIcon className="w-4 h-4" />
-            </button>
             <button
               type="button"
               onClick={onLeaveRoom}

@@ -540,14 +540,12 @@ export function App() {
         <PassAndPlayView
           customArtUrls={mergedArtUrls}
           onExit={() => setIsPassAndPlay(false)}
-          onOpenArtStudio={() => setIsArtStudioOpen(true)}
         />
       ) : !roomCode || !roomState ? (
         <HomeView
           initialRoomCode={initialUrlCode}
           initialPlayerName={playerName}
           isSupabaseConfigured={isSupabaseConfigured}
-          customArtCount={Object.keys(localArtEntries).length}
           spyArtUrl={mergedArtUrls[SPY_CARD_ID]}
           cardBackUrl={mergedArtUrls[CARD_BACK_ID]}
           onCreateRoom={handleCreateRoom}
@@ -564,7 +562,6 @@ export function App() {
           connectionStatus={connectionStatus}
           connectionDetail={connectionDetail}
           transportMode={transportMode}
-          customArtCount={Object.keys(localArtEntries).length}
           onStartGame={handleStartGame}
           onChangeDuration={handleChangeDuration}
           onToggleLocation={handleToggleLocation}
@@ -572,7 +569,6 @@ export function App() {
           onAddBot={handleAddBot}
           onRemoveBot={handleRemoveBot}
           onLeaveRoom={handleLeaveRoom}
-          onOpenArtStudio={() => setIsArtStudioOpen(true)}
           onOpenSupabaseConfig={() => setIsSupabaseModalOpen(true)}
         />
       ) : (
@@ -590,7 +586,6 @@ export function App() {
           onNewRound={handleStartGame}
           onReturnToLobby={handleReturnToLobby}
           onLeaveRoom={handleLeaveRoom}
-          onOpenArtStudio={() => setIsArtStudioOpen(true)}
         />
       )}
 

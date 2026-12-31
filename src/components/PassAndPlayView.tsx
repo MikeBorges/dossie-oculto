@@ -17,7 +17,6 @@ import {
   Users,
   MessageSquare,
   Crosshair,
-  Image as ImageIcon,
   Vote,
   Ban,
   UserX,
@@ -46,7 +45,6 @@ import { LocationsPanel } from './LocationsPanel';
 interface PassAndPlayViewProps {
   customArtUrls: Record<string, string>;
   onExit: () => void;
-  onOpenArtStudio: () => void;
 }
 
 type LocalStage = 'setup' | 'handoff' | 'playing' | 'voting' | 'ended';
@@ -106,7 +104,6 @@ function loadSavedPlayers(): LocalPlayer[] {
 export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
   customArtUrls,
   onExit,
-  onOpenArtStudio,
 }) => {
   const [stage, setStage] = useState<LocalStage>('setup');
   const [players, setPlayers] = useState<LocalPlayer[]>(loadSavedPlayers);
@@ -382,15 +379,6 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Voltar
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenArtStudio}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0E1622] border border-[#56B8C9]/22 text-xs font-medium text-white hover:border-[#56B8C9]"
-          >
-            <ImageIcon className="w-3.5 h-3.5 text-[#56B8C9]" />
-            Cartas 2:3
           </button>
         </header>
 

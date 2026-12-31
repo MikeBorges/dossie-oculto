@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   ArrowRight,
   Plus,
-  Image as ImageIcon,
   Database,
   BookOpen,
   ChevronDown,
@@ -16,7 +15,6 @@ interface HomeViewProps {
   initialRoomCode: string;
   initialPlayerName: string;
   isSupabaseConfigured: boolean;
-  customArtCount: number;
   spyArtUrl?: string;
   cardBackUrl?: string;
   onCreateRoom: (playerName: string) => void;
@@ -30,7 +28,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
   initialRoomCode,
   initialPlayerName,
   isSupabaseConfigured,
-  customArtCount,
   spyArtUrl,
   cardBackUrl,
   onCreateRoom,
@@ -99,21 +96,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            id="btn-home-art-studio"
-            type="button"
-            onClick={onOpenArtStudio}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0E1622] border border-[#56B8C9]/22 text-xs font-medium text-[#EDF2F4] hover:border-[#56B8C9]/55 transition-colors"
-          >
-            <ImageIcon className="w-3.5 h-3.5 text-[#56B8C9]" />
-            <span>Cartas 2:3</span>
-            {customArtCount > 0 && (
-              <span className="font-mono-code text-[10px] bg-[#D8A856]/20 text-[#D8A856] px-1.5 py-0.5 rounded">
-                {customArtCount}
-              </span>
-            )}
-          </button>
-
           <button
             id="btn-home-supabase"
             type="button"
