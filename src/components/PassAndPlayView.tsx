@@ -386,7 +386,7 @@ export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
           <div className="flex items-center gap-2.5 mb-1">
             <Smartphone className="w-4 h-4 text-[#D8A856]" />
             <span className="font-mono-code text-[11px] uppercase tracking-[0.22em] text-[#D8A856]">
-              Infiltrado · 1 Celular
+              Dossiê Oculto · 1 Celular
             </span>
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">

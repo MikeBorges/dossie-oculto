@@ -77,12 +77,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <div className="flex items-center gap-3">
           <img
             src={infiltradoIcon}
-            alt="Logo Infiltrado"
+            alt="Logo Dossiê Oculto"
             className="w-10 h-10 rounded-xl object-cover border border-[#D8A856]/40 shadow-[0_6px_18px_rgba(0,0,0,0.5)] shrink-0"
           />
           <div className="leading-tight">
             <span className="block font-display text-base sm:text-lg font-bold tracking-tight text-[#EDF2F4]">
-              Infiltrado
+              Dossiê Oculto
             </span>
             <span className="block font-mono-code text-[10px] uppercase tracking-[0.22em] text-[#7BD3E2]">
               Dedução Social
@@ -119,7 +119,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               Dedução Social · 30 Cenários · 240 Papéis
             </p>
             <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-[-0.02em] text-[#EDF2F4] leading-[1.06]">
-              Infiltrado
+              Dossiê Oculto
             </h1>
             <p className="text-sm sm:text-base text-[#93A6B8] mt-3 leading-relaxed max-w-md">
               Um jogo multiplayer de investigação e dedução social. Todos conhecem o local secreto e sua função — exceto o <strong className="text-[#EDF2F4] font-semibold">Infiltrado</strong>.
@@ -231,7 +231,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             {showRules && (
               <div className="px-4 pb-5 pt-3.5 text-xs text-[#B5C6D6] space-y-4 leading-relaxed border-t border-[#56B8C9]/16">
                 <p className="text-[#EDF2F4]">
-                  <strong className="text-[#F6CE82]">Infiltrado</strong> é um jogo de dedução social para <strong className="text-white">3 a 10 jogadores</strong>: todo mundo está no mesmo lugar secreto, menos uma pessoa tentando se passar por alguém dali.
+                  <strong className="text-[#F6CE82]">Dossiê Oculto</strong> é um jogo de dedução social para <strong className="text-white">3 a 10 jogadores</strong>: todo mundo está no mesmo lugar secreto, menos uma pessoa tentando se passar por alguém dali.
                 </p>
 
                 <div className="space-y-1.5">
