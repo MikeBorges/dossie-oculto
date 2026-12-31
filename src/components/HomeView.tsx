@@ -6,10 +6,14 @@ import {
   ChevronDown,
   ChevronUp,
   Smartphone,
+  Download,
 } from 'lucide-react';
 import { normalizeRoomCode } from '../lib/gameEngine';
 import { DEFAULT_CARD_BACK_ART, DEFAULT_SPY_ART } from '../data/locations';
 import infiltradoIcon from '../assets/infiltrado-icon.webp?inline';
+import { InstallAppModal, isRunningStandalone } from './InstallAppModal';
+
+const INSTALL_DISMISSED_KEY = 'dossie_oculto_hide_install_v1';
 
 interface HomeViewProps {
   initialRoomCode: string;
@@ -36,6 +40,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [code, setCode] = useState(initialRoomCode);
   const [error, setError] = useState('');
   const [showRules, setShowRules] = useState(false);
+  const [showInstallModal, setShowInstallModal] = useState<boolean>(() => {
+    if (isRunningStandalone()) return false;
+    try {
+      return localStorage.getItem(INSTALL_DISMISSED_KEY) !== '1';
+    } catch {
+      return true;
+    }
+  });
+
+  const handleDismissInstallForever = () => {
+    try {
+      localStorage.setItem(INSTALL_DISMISSED_KEY, '1');
+    } catch {
+      // Ignore storage error
+    }
+    setShowInstallModal(false);
+  };
 
   const validateName = (): string | null => {
     const trimmed = name.trim();
@@ -292,6 +313,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
             )}
           </div>
+
+          <button
+            id="btn-open-install-guide"
+            type="button"
+            onClick={() => setShowInstallModal(true)}
+            className="w-full px-4 py-3 rounded-xl bg-[#0E1622]/75 border border-[#56B8C9]/18 flex items-center justify-between text-left text-xs font-medium text-[#B5C6D6] hover:text-white hover:border-[#56B8C9]/45 transition-colors"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Download className="w-4 h-4 text-[#56B8C9]" />
+              Deixar na Tela Principal (iOS / Android)
+            </span>
+            <span className="font-mono-code text-[10px] uppercase tracking-wider text-[#7BD3E2]">
+              Ver 2 formas
+            </span>
+          </button>
         </div>
 
         {/* Right: Collector 2:3 Card Fan Matching the Site Design */}
@@ -343,6 +379,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
           Salas Online · 1 Celular
         </span>
       </footer>
+
+      <InstallAppModal
+        isOpen={showInstallModal}
+        onClose={() => setShowInstallModal(false)}
+        onDismissForever={handleDismissInstallForever}
+      />
     </main>
   );
 };
