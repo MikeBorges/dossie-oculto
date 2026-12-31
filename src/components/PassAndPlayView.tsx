@@ -1,0 +1,900 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowLeft,
+  Plus,
+  Trash2,
+  Clock,
+  Play,
+  Pause,
+  Eye,
+  EyeOff,
+  Smartphone,
+  ShieldAlert,
+  Trophy,
+  RotateCcw,
+  Users,
+  MessageSquare,
+  Crosshair,
+  Image as ImageIcon,
+} from 'lucide-react';
+import {
+  ALL_LOCATION_IDS,
+  CARD_BACK_ID,
+  EXPANSAO_LOCATION_IDS,
+  LOCATION_BY_ID,
+  LOCATIONS,
+  PRINCIPAL_LOCATION_IDS,
+  SPY_CARD_ID,
+} from '../data/locations';
+import { formatTimer, shuffleArray } from '../lib/gameEngine';
+import type { RoleAssignment } from '../types/game';
+import { LocationPosterArt } from './LocationPosterArt';
+import { LocationsPanel } from './LocationsPanel';
+
+interface PassAndPlayViewProps {
+  customArtUrls: Record<string, string>;
+  onExit: () => void;
+  onOpenArtStudio: () => void;
+}
+
+type LocalStage = 'setup' | 'handoff' | 'playing' | 'ended';
+
+interface LocalPlayer {
+  id: string;
+  name: string;
+}
+
+interface LocalRound {
+  roundNumber: number;
+  locationId: string;
+  spyId: string;
+  firstPlayerId: string;
+  assignments: Record<string, RoleAssignment>;
+  result: { winner: 'civilians' | 'spy'; reason: string } | null;
+}
+
+const STORAGE_PLAYERS_KEY = 'dossie_oculto_1phone_players_v1';
+
+const DURATION_OPTIONS = [
+  { label: '5 min', seconds: 300 },
+  { label: '6 min', seconds: 360 },
+  { label: '7 min', seconds: 420 },
+  { label: '8 min', seconds: 480 },
+];
+
+function secureRand(max: number): number {
+  if (max <= 1) return 0;
+  const arr = new Uint32Array(1);
+  crypto.getRandomValues(arr);
+  return arr[0] % max;
+}
+
+function loadSavedPlayers(): LocalPlayer[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_PLAYERS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as LocalPlayer[];
+      if (Array.isArray(parsed) && parsed.length >= 3) return parsed;
+    }
+  } catch {
+    // Ignore storage error
+  }
+  return [
+    { id: 'lp-1', name: 'Jogador 1' },
+    { id: 'lp-2', name: 'Jogador 2' },
+    { id: 'lp-3', name: 'Jogador 3' },
+    { id: 'lp-4', name: 'Jogador 4' },
+  ];
+}
+
+export const PassAndPlayView: React.FC<PassAndPlayViewProps> = ({
+  customArtUrls,
+  onExit,
+  onOpenArtStudio,
+}) => {
+  const [stage, setStage] = useState<LocalStage>('setup');
+  const [players, setPlayers] = useState<LocalPlayer[]>(loadSavedPlayers);
+  const [newPlayerName, setNewPlayerName] = useState('');
+  const [durationSeconds, setDurationSeconds] = useState(420);
+  const [enabledLocationIds, setEnabledLocationIds] = useState<string[]>([
+    ...ALL_LOCATION_IDS,
+  ]);
+
+  const [round, setRound] = useState<LocalRound | null>(null);
+  const [handoffIndex, setHandoffIndex] = useState(0);
+  const [isCardFlipped, setIsCardFlipped] = useState(false);
+
+  const [remainingSeconds, setRemainingSeconds] = useState(420);
+  const [isPaused, setIsPaused] = useState(false);
+  const [spyGuessActive, setSpyGuessActive] = useState(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_PLAYERS_KEY, JSON.stringify(players));
+    } catch {
+      // Ignore storage error
+    }
+  }, [players]);
+
+  useEffect(() => {
+    if (stage !== 'playing' || isPaused) return;
+    const interval = window.setInterval(() => {
+      setRemainingSeconds((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(interval);
+          setRound((r) =>
+            r
+              ? {
+                  ...r,
+                  result: {
+                    winner: 'spy',
+                    reason: 'O tempo esgotou! Agora façam a votação final na mesa ou revelem o Espião.',
+                  },
+                }
+              : r
+          );
+          setStage('ended');
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [stage, isPaused]);
+
+  const addPlayer = () => {
+    if (players.length >= 10) return;
+    const trimmed = newPlayerName.trim() || `Jogador ${players.length + 1}`;
+    setPlayers((prev) => [
+      ...prev,
+      { id: `lp-${Date.now()}-${secureRand(999)}`, name: trimmed },
+    ]);
+    setNewPlayerName('');
+  };
+
+  const updatePlayerName = (id: string, name: string) => {
+    setPlayers((prev) => prev.map((p) => (p.id === id ? { ...p, name } : p)));
+  };
+
+  const removePlayer = (id: string) => {
+    if (players.length <= 3) return;
+    setPlayers((prev) => prev.filter((p) => p.id !== id));
+  };
+
+  const startLocalRound = () => {
+    const validPlayers = players.map((p, idx) => ({
+      ...p,
+      name: p.name.trim() || `Jogador ${idx + 1}`,
+    }));
+    if (validPlayers.length < 3) return;
+    setPlayers(validPlayers);
+
+    const pool = enabledLocationIds.length > 0 ? enabledLocationIds : ALL_LOCATION_IDS;
+    const locationId = pool[secureRand(pool.length)];
+    const location = LOCATION_BY_ID[locationId];
+
+    const shuffledPlayers = shuffleArray(validPlayers);
+    const spy = shuffledPlayers[0];
+    const shuffledRoles = shuffleArray(location.roles);
+    const firstPlayer = validPlayers[secureRand(validPlayers.length)];
+
+    const assignments: Record<string, RoleAssignment> = {};
+    let roleIdx = 0;
+    for (const p of validPlayers) {
+      if (p.id === spy.id) {
+        assignments[p.id] = {
+          playerId: p.id,
+          isSpy: true,
+          locationId: null,
+          role: 'Espião Infiltrado',
+          roleDescription:
+            'Você não sabe o local. Ouça as perguntas, disfarce suas respostas e descubra onde todos estão.',
+        };
+      } else {
+        const picked = shuffledRoles[roleIdx % shuffledRoles.length];
+        assignments[p.id] = {
+          playerId: p.id,
+          isSpy: false,
+          locationId: location.id,
+          role: picked.name,
+          roleDescription: picked.description,
+        };
+        roleIdx += 1;
+      }
+    }
+
+    setRound((prev) => ({
+      roundNumber: (prev?.roundNumber ?? 0) + 1,
+      locationId: location.id,
+      spyId: spy.id,
+      firstPlayerId: firstPlayer.id,
+      assignments,
+      result: null,
+    }));
+    setHandoffIndex(0);
+    setIsCardFlipped(false);
+    setRemainingSeconds(durationSeconds);
+    setIsPaused(false);
+    setSpyGuessActive(false);
+    setStage('handoff');
+  };
+
+  const handleConfirmSeenAndNext = () => {
+    setIsCardFlipped(false);
+    window.setTimeout(() => {
+      if (handoffIndex + 1 < players.length) {
+        setHandoffIndex((i) => i + 1);
+      } else {
+        setStage('playing');
+      }
+    }, 320);
+  };
+
+  const handleSpyGuess = (locationId: string) => {
+    if (!round) return;
+    const guessed = LOCATION_BY_ID[locationId];
+    const secret = LOCATION_BY_ID[round.locationId];
+    const isCorrect = locationId === round.locationId;
+    setRound({
+      ...round,
+      result: {
+        winner: isCorrect ? 'spy' : 'civilians',
+        reason: isCorrect
+          ? `O Espião acertou o local secreto (${guessed?.name ?? ''})!`
+          : `O Espião arriscou "${guessed?.name ?? ''}", mas o local secreto era "${secret?.name ?? ''}".`,
+      },
+    });
+    setSpyGuessActive(false);
+    setStage('ended');
+  };
+
+  const handleRevealEnd = (winner: 'civilians' | 'spy') => {
+    if (!round) return;
+    const spyPlayer = players.find((p) => p.id === round.spyId);
+    setRound({
+      ...round,
+      result: {
+        winner,
+        reason:
+          winner === 'civilians'
+            ? `Os Civis identificaram o Espião (${spyPlayer?.name ?? ''})!`
+            : `O Espião (${spyPlayer?.name ?? ''}) enganou a mesa e escapou!`,
+      },
+    });
+    setStage('ended');
+  };
+
+  // 1. SETUP SCREEN
+  if (stage === 'setup') {
+    const activeCount = enabledLocationIds.length;
+    return (
+      <main className="min-h-[100dvh] flex flex-col px-4 py-5 sm:py-8 max-w-2xl mx-auto space-y-5">
+        <header className="flex items-center justify-between gap-2">
+          <button
+            id="btn-exit-1phone"
+            type="button"
+            onClick={onExit}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0E1622] border border-[#56B8C9]/20 text-xs font-medium text-[#93A6B8] hover:text-white"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Voltar
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenArtStudio}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0E1622] border border-[#56B8C9]/22 text-xs font-medium text-white hover:border-[#56B8C9]"
+          >
+            <ImageIcon className="w-3.5 h-3.5 text-[#56B8C9]" />
+            Cartas 2:3
+          </button>
+        </header>
+
+        <section className="deco-panel deco-corners rounded-2xl p-5 sm:p-6">
+          <div className="flex items-center gap-2.5 mb-1">
+            <Smartphone className="w-4 h-4 text-[#D8A856]" />
+            <span className="font-mono-code text-[11px] uppercase tracking-[0.22em] text-[#D8A856]">
+              Modo Local · 1 Celular
+            </span>
+          </div>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">
+            Passa o Celular
+          </h1>
+          <p className="text-xs sm:text-sm text-[#93A6B8] mt-1 leading-relaxed">
+            Jogue presencialmente usando apenas um aparelho. Cada jogador vê sua carta em segredo e passa o celular para o próximo.
+          </p>
+        </section>
+
+        {/* Players Editor */}
+        <section className="deco-panel rounded-2xl p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Users className="w-4 h-4 text-[#56B8C9]" />
+              <h2 className="font-display text-lg font-semibold text-white">
+                Jogadores ({players.length}/10)
+              </h2>
+            </div>
+            <span className="text-xs text-[#93A6B8]">Mínimo 3</span>
+          </div>
+
+          <div className="space-y-2">
+            {players.map((p, index) => (
+              <div key={p.id} className="flex items-center gap-2">
+                <span className="font-mono-code text-xs text-[#7BD3E2] w-5 text-center shrink-0">
+                  {index + 1}
+                </span>
+                <input
+                  type="text"
+                  maxLength={22}
+                  value={p.name}
+                  onChange={(e) => updatePlayerName(p.id, e.target.value)}
+                  className="flex-1 min-w-0 rounded-xl bg-[#080D14] border border-[#56B8C9]/20 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#56B8C9]"
+                />
+                {players.length > 3 && (
+                  <button
+                    type="button"
+                    onClick={() => removePlayer(p.id)}
+                    aria-label={`Remover ${p.name}`}
+                    className="p-2.5 rounded-xl bg-[#080D14] border border-[#56B8C9]/14 text-[#93A6B8] hover:text-[#EB7B73]"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {players.length < 10 && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                addPlayer();
+              }}
+              className="flex gap-2 pt-1"
+            >
+              <input
+                id="input-add-local-player"
+                type="text"
+                maxLength={22}
+                value={newPlayerName}
+                onChange={(e) => setNewPlayerName(e.target.value)}
+                placeholder="Nome de novo jogador..."
+                className="flex-1 min-w-0 rounded-xl bg-[#080D14] border border-[#56B8C9]/20 px-3.5 py-2.5 text-sm text-white placeholder:text-[#93A6B8]/45 focus:outline-none focus:border-[#D8A856]"
+              />
+              <button
+                id="btn-add-local-player"
+                type="submit"
+                className="px-4 py-2.5 rounded-xl bg-[#142030] border border-[#56B8C9]/28 text-xs font-semibold text-white inline-flex items-center gap-1.5 hover:border-[#56B8C9]"
+              >
+                <Plus className="w-4 h-4 text-[#56B8C9]" />
+                Adicionar
+              </button>
+            </form>
+          )}
+        </section>
+
+        {/* Timer & Pack Settings */}
+        <section className="deco-panel rounded-2xl p-5 space-y-4">
+          <div>
+            <div className="flex items-center gap-2 mb-2.5">
+              <Clock className="w-4 h-4 text-[#56B8C9]" />
+              <h2 className="font-display text-base font-semibold text-white">
+                Timer da Rodada
+              </h2>
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {DURATION_OPTIONS.map((opt) => (
+                <button
+                  key={opt.seconds}
+                  type="button"
+                  onClick={() => setDurationSeconds(opt.seconds)}
+                  className={`py-2 rounded-xl font-mono-code text-xs font-semibold transition-colors ${
+                    durationSeconds === opt.seconds
+                      ? 'bg-[#56B8C9] text-[#071018]'
+                      : 'bg-[#080D14] text-[#93A6B8] border border-[#56B8C9]/16'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="pt-3 border-t border-[#56B8C9]/14 space-y-2">
+            <p className="text-sm font-semibold text-white">
+              Cenários Ativos ({activeCount} de {LOCATIONS.length})
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setEnabledLocationIds([...ALL_LOCATION_IDS])}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
+                  activeCount === ALL_LOCATION_IDS.length
+                    ? 'bg-[#56B8C9] text-[#071018]'
+                    : 'bg-[#080D14] text-[#93A6B8] border border-[#56B8C9]/18'
+                }`}
+              >
+                Todos (30)
+              </button>
+              <button
+                type="button"
+                onClick={() => setEnabledLocationIds([...PRINCIPAL_LOCATION_IDS])}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
+                  activeCount === PRINCIPAL_LOCATION_IDS.length
+                    ? 'bg-[#56B8C9] text-[#071018]'
+                    : 'bg-[#080D14] text-[#93A6B8] border border-[#56B8C9]/18'
+                }`}
+              >
+                21 Principais
+              </button>
+              <button
+                type="button"
+                onClick={() => setEnabledLocationIds([...EXPANSAO_LOCATION_IDS])}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
+                  activeCount === EXPANSAO_LOCATION_IDS.length
+                    ? 'bg-[#D8A856] text-[#080D14]'
+                    : 'bg-[#080D14] text-[#93A6B8] border border-[#56B8C9]/18'
+                }`}
+              >
+                +9 Expansão
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <button
+          id="btn-start-1phone-round"
+          type="button"
+          onClick={startLocalRound}
+          className="w-full py-4 px-5 rounded-xl bg-gradient-to-r from-[#C89643] to-[#DFB262] text-[#080D14] font-bold text-sm flex items-center justify-center gap-2 shadow-[0_12px_30px_rgba(216,168,86,0.28)] hover:brightness-110 active:scale-[0.99] transition-all"
+        >
+          <Play className="w-4 h-4 fill-current" />
+          Sortear Papéis e Passar o Celular
+        </button>
+      </main>
+    );
+  }
+
+  // 2. HANDOFF / PRIVATE CARD REVEAL FLOW
+  if (stage === 'handoff' && round) {
+    const currentPlayer = players[handoffIndex];
+    const assignment = round.assignments[currentPlayer.id];
+    const location = assignment?.locationId
+      ? LOCATION_BY_ID[assignment.locationId]
+      : null;
+    const isLastPlayer = handoffIndex === players.length - 1;
+    const frontCardId = assignment?.isSpy
+      ? SPY_CARD_ID
+      : location?.id ?? CARD_BACK_ID;
+
+    return (
+      <main className="min-h-[100dvh] flex flex-col justify-between px-4 py-6 max-w-md mx-auto">
+        <header className="flex items-center justify-between">
+          <span className="font-mono-code text-xs uppercase tracking-[0.2em] text-[#7BD3E2]">
+            Agente {handoffIndex + 1} de {players.length}
+          </span>
+          <button
+            type="button"
+            onClick={() => setStage('setup')}
+            className="text-xs text-[#93A6B8] hover:text-white px-2.5 py-1.5 rounded-lg bg-[#0E1622] border border-[#56B8C9]/18"
+          >
+            Cancelar
+          </button>
+        </header>
+
+        <section className="my-auto py-4 flex flex-col items-center">
+          <div className="text-center mb-4">
+            <p className="font-mono-code text-[11px] uppercase tracking-[0.22em] text-[#F6CE82]">
+              {isCardFlipped ? 'Carta secreta de' : 'Passe o celular para'}
+            </p>
+            <h1
+              id="handoff-player-name"
+              className="font-display text-3xl font-bold text-white mt-0.5"
+            >
+              {currentPlayer.name}
+            </h1>
+          </div>
+
+          {/* 2:3 Smooth 180° Flip Card */}
+          <div className="relative w-full max-w-[300px] flex justify-center">
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute -inset-4 rounded-3xl blur-2xl transition-all duration-500 ${
+                isCardFlipped
+                  ? assignment.isSpy
+                    ? 'bg-[#C9433B]/28 opacity-100'
+                    : 'bg-[#56B8C9]/24 opacity-100'
+                  : 'bg-[#2A6E7E]/16 opacity-70'
+              }`}
+            />
+
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                if (!isCardFlipped) setIsCardFlipped(true);
+              }}
+              onKeyDown={(e) => {
+                if ((e.key === 'Enter' || e.key === ' ') && !isCardFlipped) {
+                  e.preventDefault();
+                  setIsCardFlipped(true);
+                }
+              }}
+              className="card-perspective relative w-full aspect-[2/3] select-none"
+            >
+              <div className={`card-inner ${isCardFlipped ? 'is-flipped' : ''}`}>
+                {/* Back */}
+                <div className="card-face shadow-[0_26px_60px_rgba(0,0,0,0.78)] ring-1 ring-[#56B8C9]/40">
+                  <LocationPosterArt
+                    cardId={CARD_BACK_ID}
+                    customUrl={customArtUrls[CARD_BACK_ID]}
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#05080E] via-transparent to-[#05080E]/60 flex flex-col justify-between p-4">
+                    <span className="font-mono-code text-[11px] font-bold uppercase tracking-[0.18em] text-[#9CE7F5] bg-[#060B12]/95 border border-[#56B8C9]/45 px-3 py-1 rounded-md self-start">
+                      Dossiê Lacrado
+                    </span>
+                    <div className="bg-[#060B12]/96 rounded-xl px-4 py-3.5 text-center border border-[#56B8C9]/40">
+                      <p className="font-display text-lg font-bold text-white">
+                        Só {currentPlayer.name} pode olhar
+                      </p>
+                      <p className="text-xs font-medium text-[#D5E3EC] mt-1">
+                        Toque abaixo para virar sua carta
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Front */}
+                <div
+                  className={`card-face card-face-back shadow-[0_28px_68px_rgba(0,0,0,0.85)] ring-1 ${
+                    assignment.isSpy ? 'ring-[#E2554D]/65' : 'ring-[#E5B869]/50'
+                  }`}
+                >
+                  <LocationPosterArt
+                    cardId={frontCardId}
+                    customUrl={customArtUrls[frontCardId]}
+                  />
+                  <div className="card-sheen" />
+
+                  {assignment.isSpy ? (
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#0A0405] via-[#0A0405]/30 to-[#0A0405]/60 flex flex-col justify-between p-4">
+                      <span className="inline-flex items-center gap-1.5 font-mono-code text-[11px] font-bold uppercase tracking-[0.16em] bg-[#C93830] text-white px-3 py-1 rounded-md self-start">
+                        <ShieldAlert className="w-3.5 h-3.5" />
+                        Identidade Secreta
+                      </span>
+                      <div className="bg-[#0C0506]/96 rounded-xl p-4 border border-[#E2554D]/55">
+                        <p className="font-mono-code text-[11px] font-bold uppercase tracking-[0.18em] text-[#FF9B93]">
+                          Você é o
+                        </p>
+                        <h2 className="font-display text-2xl font-bold text-white mt-0.5">
+                          Espião
+                        </h2>
+                        <p className="text-[13px] font-medium text-[#F5E8E7] leading-snug mt-2">
+                          {assignment.roleDescription}
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#050910] via-[#050910]/25 to-[#050910]/60 flex flex-col justify-between p-3.5">
+                      <div className="flex justify-end">
+                        <span className="font-mono-code text-[11px] font-bold uppercase tracking-[0.14em] bg-[#060B12]/95 border border-[#E5B869]/45 text-[#F6CE82] px-2.5 py-1 rounded-md">
+                          Civil
+                        </span>
+                      </div>
+                      <div className="bg-[#060B12]/96 rounded-xl p-4 border border-[#56B8C9]/45">
+                        <p className="font-mono-code text-[11px] font-bold uppercase tracking-[0.16em] text-[#F6CE82]">
+                          Local Secreto
+                        </p>
+                        <h2 className="font-display text-xl font-bold text-white leading-tight mt-0.5">
+                          {location?.name}
+                        </h2>
+                        <div className="mt-2.5 pt-2.5 border-t border-[#56B8C9]/28">
+                          <p className="font-mono-code text-[11px] font-bold uppercase tracking-[0.16em] text-[#9CE7F5]">
+                            Sua Função
+                          </p>
+                          <p className="text-base font-bold text-white mt-0.5">
+                            {assignment.role}
+                          </p>
+                          <p className="text-[13px] font-medium text-[#E5EFF6] leading-snug mt-1">
+                            {assignment.roleDescription}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-5 w-full max-w-[300px]">
+            {!isCardFlipped ? (
+              <button
+                id="btn-handoff-reveal"
+                type="button"
+                onClick={() => setIsCardFlipped(true)}
+                className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-[#3A9EB0] to-[#56B8C9] text-[#071018] font-bold text-sm flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(86,184,201,0.28)]"
+              >
+                <Eye className="w-4 h-4" />
+                Sou {currentPlayer.name} — Ver carta
+              </button>
+            ) : (
+              <button
+                id="btn-handoff-next"
+                type="button"
+                onClick={handleConfirmSeenAndNext}
+                className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-[#C89643] to-[#DFB262] text-[#080D14] font-bold text-sm flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(216,168,86,0.28)]"
+              >
+                <EyeOff className="w-4 h-4" />
+                {isLastPlayer
+                  ? 'Ocultar e iniciar o timer!'
+                  : `Ocultar e passar para ${players[handoffIndex + 1].name}`}
+              </button>
+            )}
+          </div>
+        </section>
+
+        <div className="flex justify-center gap-1.5 pt-2">
+          {players.map((p, i) => (
+            <span
+              key={p.id}
+              className={`h-1.5 rounded-full transition-all ${
+                i < handoffIndex
+                  ? 'w-5 bg-[#4B9B78]'
+                  : i === handoffIndex
+                    ? 'w-7 bg-[#56B8C9]'
+                    : 'w-3 bg-[#142030]'
+              }`}
+            />
+          ))}
+        </div>
+      </main>
+    );
+  }
+
+  // 3. SHARED TABLETOP TIMER & LOCATIONS SCREEN
+  if (stage === 'playing' && round) {
+    const firstPlayer = players.find((p) => p.id === round.firstPlayerId);
+    const progressPct = Math.max(
+      0,
+      Math.min(100, (remainingSeconds / Math.max(1, durationSeconds)) * 100)
+    );
+    const isUrgent = remainingSeconds <= 60 && !isPaused;
+
+    return (
+      <div className="min-h-[100dvh] flex flex-col max-w-4xl mx-auto">
+        <header className="sticky top-0 z-30 bg-[#080D14]/94 backdrop-blur-md border-b border-[#56B8C9]/18">
+          <div className="px-4 py-3 flex items-center justify-between gap-2">
+            <span className="font-mono-code text-xs font-semibold text-[#F6CE82] bg-[#0E1622] border border-[#D8A856]/28 px-2.5 py-1 rounded-lg">
+              1 Celular · R{round.roundNumber}
+            </span>
+
+            <div className="flex items-center gap-2">
+              <div
+                id="local-timer-display"
+                className={`font-mono-code text-2xl font-bold tabular-nums tracking-wider px-3.5 py-1 rounded-xl border ${
+                  isPaused
+                    ? 'bg-[#142030] border-[#D8A856]/45 text-[#F6CE82]'
+                    : isUrgent
+                      ? 'bg-[#C9433B]/20 border-[#C9433B]/55 text-[#FF9B93]'
+                      : 'bg-[#0E1622] border-[#56B8C9]/30 text-white'
+                }`}
+              >
+                {formatTimer(remainingSeconds)}
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsPaused((p) => !p)}
+                aria-label={isPaused ? 'Retomar timer' : 'Pausar timer'}
+                className="p-2 rounded-xl bg-[#0E1622] border border-[#56B8C9]/22 text-[#7BD3E2]"
+              >
+                {isPaused ? <Play className="w-4 h-4 text-[#F6CE82]" /> : <Pause className="w-4 h-4" />}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setStage('setup')}
+              className="px-2.5 py-1.5 rounded-xl bg-[#0E1622] border border-[#56B8C9]/18 text-xs text-[#93A6B8] hover:text-white"
+            >
+              Jogadores
+            </button>
+          </div>
+          <div className="h-[2px] w-full bg-[#142030]">
+            <div
+              className={`h-full transition-all duration-500 ${
+                isUrgent ? 'bg-[#C9433B]' : 'bg-gradient-to-r from-[#56B8C9] to-[#D8A856]'
+              }`}
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+        </header>
+
+        <main className="flex-1 px-4 py-4 space-y-4">
+          {firstPlayer && (
+            <div className="rounded-xl bg-[#0E1622] border border-[#56B8C9]/20 px-4 py-2.5 flex items-center justify-between text-xs text-[#B5C6D6]">
+              <span className="inline-flex items-center gap-2">
+                <MessageSquare className="w-4 h-4 text-[#F6CE82]" />
+                Começa perguntando:{' '}
+                <strong className="text-white">{firstPlayer.name}</strong>
+              </span>
+              <span>{players.length} agentes</span>
+            </div>
+          )}
+
+          {/* Tabletop End / Spy Guess Controls */}
+          <div className="deco-panel rounded-2xl p-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+            <button
+              id="btn-1phone-spy-guess"
+              type="button"
+              onClick={() => setSpyGuessActive((v) => !v)}
+              className={`px-4 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                spyGuessActive
+                  ? 'bg-[#142030] border border-[#56B8C9]/30 text-white'
+                  : 'bg-[#C9433B]/18 border border-[#C9433B]/45 text-[#FF9B93] hover:bg-[#C9433B]/28'
+              }`}
+            >
+              <Crosshair className="w-3.5 h-3.5" />
+              {spyGuessActive ? 'Cancelar palpite do Espião' : 'Espião quer arriscar local'}
+            </button>
+
+            <div className="flex gap-2">
+              <button
+                id="btn-1phone-civilians-win"
+                type="button"
+                onClick={() => handleRevealEnd('civilians')}
+                className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-[#4B9B78] text-[#071018] text-xs font-bold hover:brightness-110"
+              >
+                Descobrimos o Espião
+              </button>
+              <button
+                id="btn-1phone-spy-wins"
+                type="button"
+                onClick={() => handleRevealEnd('spy')}
+                className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-[#C9433B] text-white text-xs font-bold hover:bg-[#D85048]"
+              >
+                Revelar Espião
+              </button>
+            </div>
+          </div>
+
+          {/* Shared 30 Locations Reference */}
+          <section className="deco-panel rounded-2xl p-4 sm:p-5">
+            <LocationsPanel
+              enabledLocationIds={enabledLocationIds}
+              customArtUrls={customArtUrls}
+              isSpy={spyGuessActive}
+              canSpyGuess={spyGuessActive}
+              onSpyGuessLocation={handleSpyGuess}
+            />
+          </section>
+        </main>
+      </div>
+    );
+  }
+
+  // 4. END OF ROUND REVEAL
+  if (stage === 'ended' && round) {
+    const secretLoc = LOCATION_BY_ID[round.locationId];
+    const spyPlayer = players.find((p) => p.id === round.spyId);
+    const spyWon = round.result?.winner === 'spy';
+
+    return (
+      <main className="min-h-[100dvh] flex flex-col px-4 py-6 max-w-3xl mx-auto space-y-6">
+        <section
+          className={`deco-corners relative rounded-2xl p-5 border ${
+            spyWon
+              ? 'bg-[#C9433B]/15 border-[#C9433B]/45'
+              : 'bg-[#4B9B78]/15 border-[#4B9B78]/45'
+          }`}
+        >
+          <div className="flex items-start gap-3">
+            <div
+              className={`p-2.5 rounded-xl shrink-0 ${
+                spyWon ? 'bg-[#C9433B] text-white' : 'bg-[#4B9B78] text-[#071018]'
+              }`}
+            >
+              {spyWon ? <ShieldAlert className="w-5 h-5" /> : <Trophy className="w-5 h-5" />}
+            </div>
+            <div>
+              <p className="font-mono-code text-[11px] uppercase tracking-[0.2em] text-white/80">
+                Dossiê Encerrado · 1 Celular
+              </p>
+              <h1 className="font-display text-2xl sm:text-3xl font-bold text-white mt-0.5">
+                {spyWon ? 'Vitória do Espião!' : 'Vitória dos Civis!'}
+              </h1>
+              <p className="text-sm text-[#EDF2F4] mt-1">{round.result?.reason}</p>
+            </div>
+          </div>
+        </section>
+
+        <div className="grid grid-cols-2 gap-4 max-w-md mx-auto w-full">
+          {secretLoc && (
+            <div className="space-y-2">
+              <div className="aspect-[2/3] rounded-xl overflow-hidden shadow-2xl ring-1 ring-[#56B8C9]/40">
+                <LocationPosterArt
+                  cardId={secretLoc.id}
+                  customUrl={customArtUrls[secretLoc.id]}
+                  showFrameLabel
+                />
+              </div>
+              <p className="font-mono-code text-[11px] font-bold text-center text-[#9CE7F5]">
+                LOCAL SECRETO
+              </p>
+            </div>
+          )}
+
+          <div className="space-y-2">
+            <div className="relative aspect-[2/3] rounded-xl overflow-hidden shadow-2xl ring-1 ring-[#E2554D]/55">
+              <LocationPosterArt
+                cardId={SPY_CARD_ID}
+                customUrl={customArtUrls[SPY_CARD_ID]}
+              />
+              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0A0405] via-[#0A0405]/92 to-transparent p-3.5 pt-10">
+                <span className="font-mono-code text-[11px] font-bold uppercase tracking-wider text-[#FF9B93] block">
+                  O Espião era
+                </span>
+                <span className="font-display text-base font-bold text-white block truncate mt-0.5">
+                  {spyPlayer?.name}
+                </span>
+              </div>
+            </div>
+            <p className="font-mono-code text-[11px] font-bold text-center text-[#FF9B93]">
+              IDENTIDADE
+            </p>
+          </div>
+        </div>
+
+        <section className="deco-panel rounded-2xl p-5 space-y-2">
+          <h2 className="font-display text-lg font-semibold text-white mb-2">
+            Papéis da Rodada
+          </h2>
+          {players.map((p) => {
+            const asgn = round.assignments[p.id];
+            return (
+              <div
+                key={p.id}
+                className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 px-3.5 py-2.5 rounded-xl border ${
+                  asgn?.isSpy
+                    ? 'bg-[#C9433B]/15 border-[#C9433B]/42'
+                    : 'bg-[#080D14]/85 border-[#56B8C9]/14'
+                }`}
+              >
+                <span className="text-sm font-semibold text-white">{p.name}</span>
+                <span
+                  className={`text-xs font-medium ${
+                    asgn?.isSpy ? 'text-[#FF9B93] font-bold' : 'text-[#B5C6D6]'
+                  }`}
+                >
+                  {asgn?.role}
+                </span>
+              </div>
+            );
+          })}
+        </section>
+
+        <div className="flex flex-col sm:flex-row justify-center gap-3 pb-6">
+          <button
+            id="btn-1phone-next-round"
+            type="button"
+            onClick={startLocalRound}
+            className="px-6 py-3.5 rounded-xl bg-gradient-to-r from-[#3899AB] to-[#56B8C9] text-[#071018] font-bold text-sm inline-flex items-center justify-center gap-2"
+          >
+            <RotateCcw className="w-4 h-4" />
+            Nova Rodada (mesmos jogadores)
+          </button>
+          <button
+            type="button"
+            onClick={() => setStage('setup')}
+            className="px-6 py-3.5 rounded-xl bg-[#142030] border border-[#56B8C9]/25 text-white font-semibold text-sm inline-flex items-center justify-center gap-2"
+          >
+            <Users className="w-4 h-4" />
+            Editar Jogadores
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  return null;
+};
