@@ -1,7 +1,7 @@
 {
   "name": "Dossiê Oculto",
   "short_name": "Dossiê Oculto",
-  "description": "Jogo multiplayer de dedução social com salas por código, 30 cenários ilustrados 2:3 e Modo 1 Celular.",
+  "description": "Jogo multiplayer de dedução social com salas por código, 21 mapas principais ilustrados e Modo 1 Celular.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -10,13 +10,13 @@
   "theme_color": "#080D14",
   "icons": [
     {
-      "src": "./icon-192.png",
+      "src": "./icon-192.png?v=2",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "./icon-512.png",
+      "src": "./icon-512.png?v=2",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
